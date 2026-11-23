@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** analysis core and report generation implemented and tested; server and UI pending. Dataset sourcing is handled separately.
+**Status:** analysis core and report generation implemented and tested; server and UI pending. A public validation dataset has been selected and documented below.
 
 ## Purpose
 
@@ -136,6 +136,65 @@ Planned checks:
 6. known-width branches,
 7. regular and distorted core arrays for spacing,
 8. empty image handling.
+
+## Public validation datasets
+
+Dataset sourcing is complete. Raw images are intentionally **not** committed to this repository; they should be downloaded locally and cited by DOI.
+
+### Selected primary dataset: real 2D alloy micrographs
+
+[Dendritic/ Non-Dendritic Micrographs](https://doi.org/10.17632/nyb6mycvfd.1) (Banerjee, 2021) is the main practical dataset for this project.
+
+| Property | Value |
+|---|---|
+| License | CC BY 4.0 |
+| Coverage | 577 micrographs advertised: 133 dendritic, 444 non-dendritic, 21 alloy systems |
+| Zip contents observed | 133 dendritic images, 442 non-dendritic images, `Metadata.docx` |
+| Formats | JPG and GIF, mostly 368×280 to 800×600 px |
+| Imaging | Reflected-light optical microscopy, SEM, and TEM |
+| Scale information | `Metadata.docx` gives alloy composition, microscopy method, and scale-bar length in µm for each micrograph; µm/pixel must be derived from the scale bar |
+| Pixel ground truth | None; labels are image-level dendritic/non-dendritic only |
+| Download size | 111,332,105 bytes (106 MiB) |
+| SHA-256 | `262c0d77c9323dad41767be58db548021b4b157ea2bf10d4e376fa98f933f8b7` |
+
+Download:
+
+```bash
+curl -L -o dendritic-non-dendritic.zip \
+  https://data.mendeley.com/public-api/zip/nyb6mycvfd/download/1
+```
+
+Why this one: it is small, openly licensed, realistic, 2D, alloy-specific, and split into dendritic vs non-dendritic folders. It is well suited for visual regression, parameter tuning, negative controls, and testing whether overlays follow real branch boundaries. It is **not** suitable for Dice/IoU benchmarking because it has no pixel masks. Calibration must be handled by using the documented scale-bar length plus a measured scale-bar width in pixels.
+
+### Quantitative backup: manually labelled dendrite slices
+
+[3D Convolutional Neural Networks for Dendrite Segmentation Using Fine-Tuning and Hyperparameter Optimization](https://doi.org/10.18126/cxf3-hrum) (James et al., 2022, Materials Data Facility) is the preferred labelled dataset for numerical segmentation validation.
+
+| Property | Value |
+|---|---|
+| License | CC BY 4.0 (shown on the MDF dataset page) |
+| Material | Al-Zn alloy, X-ray computed tomography during solidification |
+| Labels | Manually edited `HandSeg` slices plus larger CNN-generated `SegNet output` labels |
+| Useful subset | 112 manually segmented 852×852 z-slices; the associated paper reports 32 held-out test slices |
+| Access | MDF/Globus “Get the Data” link; larger and slower than the Mendeley zip |
+| Pixel ground truth | Yes, binary dendrite masks |
+| Caveat | XCT slices have different contrast/noise from optical metallography; dendrites are darker than the matrix in the published examples, so the `polarity` setting matters |
+
+This dataset is the backup for Dice/IoU and area-fraction validation once a small representative slice/mask pair set has been extracted. The full 3D volumes are not needed for v1.
+
+### Considered but not selected
+
+- [Implementation of deep learning-based segmentation for quantitative microstructure analysis and 3D reconstruction in aluminum alloys](https://doi.org/10.5281/zenodo.18740450) (CC BY 4.0): directly relevant Al–Fe–Si/Al–Cu LOM and CT figures plus synthetic training data, but the two downloads total about 36.6 GB. Keep as a future deep-learning/phase-2 dataset.
+- [Tomoscopic AlGe10 Dendrite Segmentation](https://doi.org/10.5281/zenodo.21397038) (CC BY 4.0): excellent time-resolved Al-Ge tomography with segmented classes, but the segmented series alone is about 619 MB and each raw series is about 8.5 GB.
+- [Dendritic Characterization](https://doi.org/10.17632/3fyc9y5zk7.1) (CC BY 4.0): small and topical, but sparse documentation and no clear advantage over the selected datasets.
+
+### How the datasets will be used
+
+1. Continue using synthetic images for exact mask-based unit tests (IoU/Dice, branch width, spacing).
+2. Run the Mendeley dendritic images as a visual smoke set and the non-dendritic images as negative controls; record settings and overlays for manual review.
+3. Derive `um_per_px` per Mendeley image from `Metadata.docx` plus the image scale bar before reporting physical sizes.
+4. Extract a small MDF `HandSeg` slice/mask subset for quantitative IoU/Dice and area-fraction error checks.
+5. Report both pixel metrics and physical-unit metrics; never mix scale-bar-derived calibration with the default `1.0 um/px`.
 
 ## Design decisions
 
