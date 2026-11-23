@@ -8,7 +8,9 @@ from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from dendrite.server import DendriteHandler, sample_png
+import numpy as np
+
+from dendrite.server import DendriteHandler, _json_safe, sample_png
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 BOUNDARY = "----dendrite-test-boundary"
@@ -150,8 +152,10 @@ class ServerTests(unittest.TestCase):
         plot, _ = self.get(job["artifacts"]["plots/area_fraction.png"])
         self.assertEqual(plot[:8], PNG_MAGIC)
 
-        csv_bytes, _ = self.get(job["artifacts"]["summary.csv"])
+        csv_bytes, csv_headers = self.get(job["artifacts"]["summary.csv"])
         self.assertIn(b"metric,value", csv_bytes)
+        self.assertIn("text/csv", csv_headers["Content-Type"])
+        self.assertIn("charset=utf-8", csv_headers["Content-Type"])
 
     def test_invalid_image_returns_documented_error(self) -> None:
         body, content_type = multipart_body({}, "image", "bad.png", b"not an image")
@@ -167,6 +171,35 @@ class ServerTests(unittest.TestCase):
         payload = json.loads(context.exception.read())
         self.assertEqual(payload["error"]["code"], "invalid_image")
         self.assertIn("message", payload["error"])
+        context.exception.close()
+
+    def test_json_safe_converts_numpy_and_nonfinite_values(self) -> None:
+        cleaned = _json_safe({
+            "array": np.array([1, 2]),
+            "scalar": np.float64(3.5),
+            "nan": float("nan"),
+        })
+        self.assertEqual(cleaned, {"array": [1, 2], "scalar": 3.5, "nan": None})
+        json.dumps(cleaned, allow_nan=False)
+
+    def test_invalid_setting_type_returns_documented_error(self) -> None:
+        body, content_type = multipart_body(
+            {"settings": json.dumps({"polarity": ["bright"]})},
+            "image",
+            "sample.png",
+            sample_png(seed=1),
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_settings")
         context.exception.close()
 
     def test_unknown_job_returns_not_found(self) -> None:
