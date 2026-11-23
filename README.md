@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** implementing the analysis core. Dataset sourcing is handled separately.
+**Status:** analysis core implemented and tested; report generation, server, and UI pending. Dataset sourcing is handled separately.
 
 ## Purpose
 
@@ -150,8 +150,8 @@ Planned checks:
 
 1. Initialize this private GitHub repository and push the planning scaffold. ✅
 2. Record the literature-backed analysis approach in the README. ✅
-3. Implement the analysis core with synthetic-image tests. ⏳
-4. Implement report generation: summary CSV, per-feature CSV, plots, overlay PNG, and ZIP.
+3. Implement the analysis core with synthetic-image tests. ✅
+4. Implement report generation: summary CSV, per-feature CSV, plots, overlay PNG, and ZIP. ⏳
 5. Implement the local web server and artifact endpoints.
 6. Implement the browser UI.
 7. Add run instructions and verify end-to-end with the sample image.
