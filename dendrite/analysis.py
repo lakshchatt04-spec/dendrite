@@ -56,12 +56,17 @@ class AnalysisResult:
         }
 
 
-def load_image(source: str | os.PathLike[str] | Image.Image | np.ndarray) -> np.ndarray:
+def load_image(
+    source: str | os.PathLike[str] | bytes | bytearray | Image.Image | np.ndarray,
+) -> np.ndarray:
     """Load an image as a float grayscale array in the range [0, 1]."""
     if isinstance(source, Image.Image):
         array = np.asarray(source.convert("L"))
     elif isinstance(source, (str, os.PathLike)):
         with Image.open(Path(source)) as image:
+            array = np.asarray(image.convert("L"))
+    elif isinstance(source, (bytes, bytearray)):
+        with Image.open(io.BytesIO(bytes(source))) as image:
             array = np.asarray(image.convert("L"))
     else:
         array = np.asarray(source)
@@ -475,8 +480,13 @@ def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
     return settings
 
 
+def validate_settings(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Validate and fill in analysis settings."""
+    return _validate_settings(overrides)
+
+
 def analyze_image(
-    image: str | os.PathLike[str] | Image.Image | np.ndarray,
+    image: str | os.PathLike[str] | bytes | bytearray | Image.Image | np.ndarray,
     **overrides: Any,
 ) -> AnalysisResult:
     """Segment a dendrite image and compute area, branch, gap, and spacing metrics."""

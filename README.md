@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** analysis core and report generation implemented and tested; server and UI pending. A public validation dataset has been selected and documented below.
+**Status:** the local web app is implemented and tested end to end. The API follows [API.md](API.md) v1. A public validation dataset has been selected and documented below; real-image validation is still outstanding.
 
 ## Purpose
 
@@ -211,9 +211,33 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 2. Record the literature-backed analysis approach in the README. ✅
 3. Implement the analysis core with synthetic-image tests. ✅
 4. Implement report generation: summary CSV, per-feature CSV, plots, overlay PNG, and ZIP. ✅
-5. Implement the local web server and artifact endpoints. ⏳
-6. Implement the browser UI.
-7. Add run instructions and verify end-to-end with the sample image.
+5. Implement the local web server and artifact endpoints. ✅
+6. Implement the browser UI. ✅
+7. Add run instructions and verify end-to-end with the sample image. ✅
+
+## Run locally
+
+Requires Python 3.10+ and the packages in `requirements.txt`:
+
+```bash
+python -m pip install -r requirements.txt
+python run.py
+```
+
+`run.py` binds to `127.0.0.1:8000` by default and opens the browser unless
+`--no-open` is passed. Use `--host` and `--port` to change the binding. Open
+<http://127.0.0.1:8000/> to upload an image or load the synthetic sample, tune
+the settings, and download the report ZIP and individual artifacts.
+
+The UI can also be exercised without Python by opening
+<http://127.0.0.1:8000/?mock=1>, which activates the in-browser mock API in
+`web/mock-api.js`. The Python API contract is documented in [API.md](API.md).
+
+Run the synthetic test suite with:
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ## Future extensions
 

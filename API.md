@@ -1,0 +1,173 @@
+# Dendrite local API contract (v1)
+
+This is the seam between the browser UI and the Python analysis core. Both sides
+build against this document, so either can be developed first.
+
+Base URL in development: `http://127.0.0.1:8000`.
+
+## Conventions
+
+- The server binds to `127.0.0.1` only. No auth, no CORS, no cloud calls.
+- All `/api/*` responses are JSON unless the endpoint says otherwise.
+- Errors always have this shape:
+
+  ```json
+  {"error": {"code": "invalid_settings", "message": "..."}}
+  ```
+
+- Analysis is asynchronous: `POST /api/analyze` returns a job ID immediately and
+  the UI polls `GET /api/jobs/{id}` until `status` is `complete` or `error`.
+- Jobs live in memory only. Restarting the server clears them; download reports
+  before restarting.
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness check. |
+| `GET` | `/api/defaults` | Analysis settings and their defaults. |
+| `GET` | `/api/sample.png?seed=0` | Deterministic synthetic demo image (PNG). |
+| `POST` | `/api/analyze` | Start an analysis job (`multipart/form-data`). |
+| `GET` | `/api/jobs/{id}` | Job status, result, artifact URLs. |
+| `GET` | `/api/jobs/{id}/artifacts/{name}` | One cached report artifact (PNG/CSV/JSON/TXT). |
+| `GET` | `/api/jobs/{id}/report` | Download the ZIP report. |
+| `GET` | `/` and `/styles.css`, `/app.js`, ... | Static UI files from `web/`. |
+
+### `GET /api/health`
+
+```json
+{"status": "ok", "version": 1}
+```
+
+### `GET /api/defaults`
+
+```json
+{"version": 1, "defaults": {"polarity": "bright", "um_per_px": 1.0, "...": "..."}}
+```
+
+The UI owns the labels, help text, and control types; the server owns the values.
+
+### `POST /api/analyze`
+
+`multipart/form-data` with these parts:
+
+| Part | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `image` | file | yes | PNG/JPEG/TIFF/BMP. Max 30 MB by default. |
+| `settings` | JSON text | no | Object whose keys are a subset of `/api/defaults`. Omitted keys use defaults. |
+| `source_name` | text | no | Used for the report filename. Defaults to `image`. |
+
+Example settings part:
+
+```json
+{"polarity": "dark", "background_method": "gaussian", "um_per_px": 0.65}
+```
+
+Response `202`:
+
+```json
+{"job_id": "9f2c...", "status": "queued", "status_url": "/api/jobs/9f2c...", "poll_ms": 400}
+```
+
+Validation errors (missing image, undecodable image, malformed JSON, bad
+settings, oversized upload) return `4xx` immediately. Unexpected failures during
+analysis appear as a terminal `error` status on the job with code
+`internal_error`.
+
+### `GET /api/jobs/{id}`
+
+While running:
+
+```json
+{
+  "job_id": "9f2c...",
+  "status": "running",
+  "created_at": "2026-11-23T10:12:00Z",
+  "error": null,
+  "image": null,
+  "result": null,
+  "artifacts": null,
+  "report_url": null
+}
+```
+
+Terminal `error`:
+
+```json
+{"job_id": "...", "status": "error", "error": {"code": "invalid_image", "message": "..."}}
+```
+
+Complete:
+
+```json
+{
+  "job_id": "9f2c...",
+  "status": "complete",
+  "error": null,
+  "image": {"name": "sample.png", "width": 320, "height": 256, "bytes": 54210},
+  "result": {
+    "metrics": {
+      "dendrite_area_fraction": 0.198,
+      "feature_count": 3,
+      "branch_width": {"mean_px": 6.0, "median_px": 6.0, "...": "..."},
+      "...": "..."
+    },
+    "features": [{"label": 1, "area_um2": 120.5, "...": "..."}],
+    "distributions": {"branch_width_px": [6.0, "..."]},
+    "settings": {"polarity": "bright", "...": "..."},
+    "otsu_threshold": 0.31,
+    "applied_threshold": 0.31
+  },
+  "artifacts": {
+    "overlay.png": "/api/jobs/9f2c.../artifacts/overlay.png",
+    "mask.png": "/api/jobs/9f2c.../artifacts/mask.png",
+    "corrected.png": "/api/jobs/9f2c.../artifacts/corrected.png",
+    "summary.csv": "/api/jobs/9f2c.../artifacts/summary.csv",
+    "features.csv": "/api/jobs/9f2c.../artifacts/features.csv",
+    "distributions.csv": "/api/jobs/9f2c.../artifacts/distributions.csv",
+    "settings.json": "/api/jobs/9f2c.../artifacts/settings.json",
+    "plots/area_fraction.png": "/api/jobs/9f2c.../artifacts/plots/area_fraction.png",
+    "...": "..."
+  },
+  "report_url": "/api/jobs/9f2c.../report"
+}
+```
+
+`artifacts` is a flat map of report-relative path to URL. This is the same file
+set bundled into the ZIP, so the UI can render plots and tables directly from
+one analysis run.
+
+### `GET /api/jobs/{id}/report`
+
+Returns `application/zip` with
+`Content-Disposition: attachment; filename="<source>_dendrite_report.zip"`.
+Before completion this returns `409`.
+
+## Error codes
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 400 | `invalid_request` | Missing/invalid multipart parts. |
+| 400 | `invalid_settings` | Unknown setting or out-of-range value. |
+| 400 | `invalid_image` | Upload is missing or not a decodable image. |
+| 404 | `not_found` | Unknown job, artifact, or static path. |
+| 405 | `method_not_allowed` | Wrong method for a known path. |
+| 409 | `not_complete` | Result/report requested before the job finishes. |
+| 411 | `length_required` | `POST` without `Content-Length`. |
+| 413 | `payload_too_large` | Upload over the size limit. |
+| 500 | `internal_error` | Unexpected server failure. |
+
+## Frontend development without the backend
+
+`web/index.html?mock=1` loads `web/mock-api.js`, which replaces `fetch` with an
+in-browser implementation of these same endpoints and a canned result. Every
+request still goes through one `request(url, init)` function in `app.js`, so
+switching to the real server is just removing `?mock=1`.
+
+## Run
+
+```bash
+pip install -r requirements.txt
+python run.py
+# or: python run.py --port 8123 --open
+```

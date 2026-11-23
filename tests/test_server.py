@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import json
+import threading
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from dendrite.server import DendriteHandler, sample_png
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+BOUNDARY = "----dendrite-test-boundary"
+
+
+def multipart_body(
+    fields: dict[str, str],
+    file_field: str,
+    filename: str,
+    file_bytes: bytes,
+    content_type: str = "image/png",
+) -> tuple[bytes, str]:
+    chunks: list[bytes] = []
+    for name, value in fields.items():
+        chunks.append(
+            (
+                f"--{BOUNDARY}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    chunks.append(
+        (
+            f"--{BOUNDARY}\r\n"
+            f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("utf-8")
+    )
+    chunks.append(file_bytes)
+    chunks.append(b"\r\n")
+    chunks.append(f"--{BOUNDARY}--\r\n".encode("utf-8"))
+    return b"".join(chunks), f"multipart/form-data; boundary={BOUNDARY}"
+
+
+class ServerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), DendriteHandler)
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+
+    def get(self, path: str) -> tuple[bytes, object]:
+        with urlopen(f"{self.base_url}{path}") as response:
+            return response.read(), response.headers
+
+    def post(self, path: str, body: bytes, content_type: str) -> tuple[bytes, object]:
+        request = Request(
+            f"{self.base_url}{path}",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with urlopen(request) as response:
+            return response.read(), response.headers
+
+    def wait_for_job(self, status_url: str) -> dict:
+        for _ in range(100):
+            raw, _ = self.get(status_url)
+            job = json.loads(raw)
+            if job["status"] == "complete":
+                return job
+            if job["status"] == "error":
+                self.fail(f"Job failed: {job['error']}")
+            time.sleep(0.05)
+        self.fail("Job did not complete in time")
+
+    def test_static_and_metadata_endpoints(self) -> None:
+        html, _ = self.get("/")
+        self.assertIn(b"Dendrite", html)
+
+        css, _ = self.get("/styles.css")
+        self.assertIn(b"--accent", css)
+
+        javascript, _ = self.get("/app.js")
+        self.assertIn(b"SETTINGS_SCHEMA", javascript)
+
+        mock, _ = self.get("/mock-api.js")
+        self.assertIn(b"DENDRITE_REQUEST", mock)
+
+        health = json.loads(self.get("/api/health")[0])
+        self.assertEqual(health, {"status": "ok", "version": 1})
+
+        defaults_payload = json.loads(self.get("/api/defaults")[0])
+        self.assertEqual(defaults_payload["version"], 1)
+        self.assertEqual(defaults_payload["defaults"]["polarity"], "bright")
+        self.assertEqual(defaults_payload["defaults"]["background_method"], "rolling_ball")
+
+        sample, headers = self.get("/api/sample.png?seed=7")
+        self.assertEqual(sample[:8], PNG_MAGIC)
+        self.assertEqual(headers["Content-Type"], "image/png")
+
+    def test_analyze_and_download_flow(self) -> None:
+        body, content_type = multipart_body(
+            {
+                "source_name": "dendrite_sample.png",
+                "settings": json.dumps(
+                    {
+                        "polarity": "bright",
+                        "background_method": "rolling_ball",
+                        "background_radius_px": 24,
+                        "min_feature_size_px": 20,
+                        "fill_holes": True,
+                    }
+                ),
+            },
+            "image",
+            "dendrite_sample.png",
+            sample_png(seed=3),
+        )
+
+        raw, _ = self.post("/api/analyze", body, content_type)
+        queued = json.loads(raw)
+        self.assertEqual(queued["status"], "queued")
+        self.assertTrue(queued["status_url"].startswith("/api/jobs/"))
+        self.assertEqual(queued["poll_ms"], 400)
+
+        job = self.wait_for_job(queued["status_url"])
+        self.assertGreater(job["result"]["metrics"]["feature_count"], 0)
+        self.assertIn("overlay.png", job["artifacts"])
+        self.assertIn("plots/area_fraction.png", job["artifacts"])
+        self.assertTrue(job["report_url"].startswith("/api/jobs/"))
+        self.assertEqual(job["image"]["name"], "dendrite_sample.png")
+
+        report, headers = self.get(job["report_url"])
+        self.assertEqual(report[:2], b"PK")
+        self.assertIn("attachment", headers["Content-Disposition"])
+        self.assertIn("dendrite_sample_dendrite_report.zip", headers["Content-Disposition"])
+
+        overlay, _ = self.get(job["artifacts"]["overlay.png"])
+        self.assertEqual(overlay[:8], PNG_MAGIC)
+
+        plot, _ = self.get(job["artifacts"]["plots/area_fraction.png"])
+        self.assertEqual(plot[:8], PNG_MAGIC)
+
+        csv_bytes, _ = self.get(job["artifacts"]["summary.csv"])
+        self.assertIn(b"metric,value", csv_bytes)
+
+    def test_invalid_image_returns_documented_error(self) -> None:
+        body, content_type = multipart_body({}, "image", "bad.png", b"not an image")
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_image")
+        self.assertIn("message", payload["error"])
+        context.exception.close()
+
+    def test_unknown_job_returns_not_found(self) -> None:
+        with self.assertRaises(HTTPError) as context:
+            self.get("/api/jobs/does-not-exist")
+        self.assertEqual(context.exception.code, 404)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "not_found")
+        context.exception.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
