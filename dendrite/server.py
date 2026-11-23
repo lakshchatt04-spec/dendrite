@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import mimetypes
 import threading
 import traceback
@@ -13,11 +14,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
 
 from .analysis import analyze_image, to_png_bytes, validate_settings
-from .report import build_report_files, build_report_zip, safe_report_name
+from .report import build_report_files, safe_report_name
 from .sample import synthetic_dendrite_image
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -28,6 +30,50 @@ API_VERSION = 1
 
 JOBS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
+
+
+def _json_safe(value: Any) -> Any:
+    """Make numpy scalars/arrays and non-finite floats safe for JSON output."""
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if hasattr(value, "tolist") and not isinstance(value, (str, bytes)):
+        return _json_safe(value.tolist())
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+CONTENT_TYPES = {
+    ".csv": "text/csv",
+    ".css": "text/css",
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".json": "application/json",
+    ".png": "image/png",
+    ".txt": "text/plain",
+    ".zip": "application/zip",
+}
+
+
+def _content_type(name: str) -> str:
+    suffix = Path(name).suffix.lower()
+    content_type = CONTENT_TYPES.get(suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+    if content_type.startswith("text/") or content_type in {
+        "application/javascript",
+        "application/json",
+    }:
+        content_type += "; charset=utf-8"
+    return content_type
+
+
+def _zip_files(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        for name, content in sorted(files.items()):
+            archive.writestr(name, content)
+    return buffer.getvalue()
 
 
 class ApiError(Exception):
@@ -84,7 +130,7 @@ def parse_settings(fields: dict[str, str]) -> dict[str, Any]:
         raise ApiError("invalid_settings", "settings must be a JSON object", 400)
     try:
         return validate_settings(settings)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         raise ApiError("invalid_settings", str(exc), 400) from exc
 
 
@@ -125,7 +171,7 @@ def _process_job(job_id: str, image_bytes: bytes, settings: dict[str, Any], sour
     try:
         result = analyze_image(image_bytes, **settings)
         files = build_report_files(result)
-        report = build_report_zip(result, source_name=source_name)
+        report = _zip_files(files)
 
         with JOBS_LOCK:
             if job_id not in JOBS:
@@ -191,16 +237,22 @@ class DendriteHandler(BaseHTTPRequestHandler):
         if filename:
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
-        data = json.dumps(payload, indent=2).encode("utf-8")
+        data = json.dumps(_json_safe(payload), indent=2, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
 
     def _send_error(self, code: str, message: str, status: int) -> None:
         self._send_json(
@@ -225,8 +277,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
             self._send_error("not_found", "Not found", 404)
             return
 
-        content_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
-        self._send_bytes(candidate.read_bytes(), content_type)
+        self._send_bytes(candidate.read_bytes(), _content_type(candidate.name))
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         parsed = urlparse(self.path)
@@ -273,10 +324,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 files = JOBS[job_id]["files"]
             if artifact_name not in files:
                 raise ApiError("not_found", "Artifact not found", 404)
-            content_type = (
-                mimetypes.guess_type(artifact_name)[0] or "application/octet-stream"
-            )
-            self._send_bytes(files[artifact_name], content_type)
+            self._send_bytes(files[artifact_name], _content_type(artifact_name))
             return
 
         if rest == "report":
@@ -355,8 +403,17 @@ class DendriteHandler(BaseHTTPRequestHandler):
             }
             with JOBS_LOCK:
                 while len(JOBS) >= MAX_JOBS:
-                    oldest = next(iter(JOBS))
-                    del JOBS[oldest]
+                    stale = next(
+                        (
+                            existing_id
+                            for existing_id, existing in JOBS.items()
+                            if existing["status"] in {"complete", "error"}
+                        ),
+                        None,
+                    )
+                    if stale is None:
+                        break
+                    del JOBS[stale]
                 JOBS[job_id] = job
 
             worker = threading.Thread(
