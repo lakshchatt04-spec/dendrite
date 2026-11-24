@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 venv/
 reports/
+data/
+validation/overlays/
