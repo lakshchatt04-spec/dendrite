@@ -214,6 +214,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 5. Implement the local web server and artifact endpoints. ✅
 6. Implement the browser UI. ✅
 7. Add run instructions and verify end-to-end with the sample image. ✅
+8. Validate calibration, stability, and negative controls on real micrographs. ✅
 
 ## Run locally
 
@@ -238,6 +239,10 @@ Run the synthetic test suite with:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+For real-image validation after downloading the primary dataset, follow
+[validation/README.md](validation/README.md). The results and their limits are
+summarised in [VALIDATION.md](VALIDATION.md).
 
 ## Future extensions
 
