@@ -125,11 +125,11 @@
   const METRIC_CARDS = [
     ["Dendrite area", "dendrite_area_fraction", (value) => (value * 100).toFixed(1), "%"],
     ["Dendrite features", "feature_count", String, ""],
-    ["Branch width", "branch_width.median_px", (value) => display(value), "px"],
-    ["Matrix gap", "matrix_gap_width.median_px", (value) => display(value), "px"],
-    ["Nearest-core spacing", "nearest_core_spacing.median_px", (value) => display(value), "px"],
-    ["Voronoi spacing", "voronoi_core_spacing.median_px", (value) => display(value), "px"],
-    ["Skeleton length", "total_skeleton_length_px", (value) => display(value, 0), "px"],
+    ["Branch width", "branch_width.median_{unit}", (value) => display(value), "{unit}"],
+    ["Matrix gap", "matrix_gap_width.median_{unit}", (value) => display(value), "{unit}"],
+    ["Nearest-core spacing", "nearest_core_spacing.median_{unit}", (value) => display(value), "{unit}"],
+    ["Voronoi spacing", "voronoi_core_spacing.median_{unit}", (value) => display(value), "{unit}"],
+    ["Skeleton length", "total_skeleton_length_{unit}", (value) => display(value, 0), "{unit}"],
     ["Density PDAS", "density_pdas_px", (value) => display(value), "px"],
   ];
 
@@ -348,7 +348,8 @@
         }
         const raw = String(data.get(key) ?? "").trim();
         if (raw === "") continue;
-        settings[key] = spec.type === "number" ? Number(raw) : raw;
+        const numeric = spec.type === "number" || typeof defaults[key] === "number";
+        settings[key] = numeric && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : raw;
       }
     }
     return settings;
@@ -418,9 +419,13 @@
     if (previewUrls[name]) dom.previewImage.src = previewUrls[name];
   }
 
-  function renderMetrics(metrics) {
+  function renderMetrics(metrics, settings = {}) {
     dom.metricCards.replaceChildren();
-    for (const [label, path, formatter, unit] of METRIC_CARDS) {
+    const calibration = Number(settings.um_per_px);
+    const unitKey = Number.isFinite(calibration) && calibration > 0 && calibration !== 1 ? "um" : "px";
+    for (const [label, pathTemplate, formatter, unitTemplate] of METRIC_CARDS) {
+      const unit = unitTemplate === "{unit}" ? (unitKey === "um" ? "µm" : "px") : unitTemplate;
+      const path = pathTemplate.replace("{unit}", unitKey);
       const card = document.createElement("div");
       card.className = "metric-card";
 
@@ -428,11 +433,12 @@
       labelElement.className = "label";
       labelElement.textContent = label;
 
+      const value = getPath(metrics, path);
       const valueElement = document.createElement("span");
       valueElement.className = "value";
-      valueElement.textContent = formatter(getPath(metrics, path));
+      valueElement.textContent = formatter(value);
 
-      if (unit) {
+      if (unit && value !== null && value !== undefined) {
         const unitElement = document.createElement("span");
         unitElement.className = "unit";
         unitElement.textContent = ` ${unit}`;
@@ -550,7 +556,7 @@
     currentReportUrl = job.report_url || null;
 
     dom.jobLabel.textContent = `Job ${job.job_id.slice(0, 8)}`;
-    renderMetrics(result.metrics || {});
+    renderMetrics(result.metrics || {}, result.settings || {});
     renderSummary(result.metrics || {});
     renderFeatures(result.features || []);
     renderArtifactLinks(currentArtifacts);
