@@ -160,9 +160,13 @@ Before completion this returns `409`.
 ## Frontend development without the backend
 
 `web/index.html?mock=1` loads `web/mock-api.js`, which replaces `fetch` with an
-in-browser implementation of these same endpoints and a canned result. Every
-request still goes through one `request(url, init)` function in `app.js`, so
-switching to the real server is just removing `?mock=1`.
+in-browser implementation of these same endpoints and a canned result. Mock
+artifacts are data URLs so `<img>` and `<a download>` work without a server.
+Every request still goes through `window.DENDRITE_REQUEST` (or `fetch`) in
+`app.js`, so switching to the real server is just removing `?mock=1`.
+
+The UI fetches artifact URLs into blob URLs before rendering, so the `artifacts`
+map can be consumed with either direct URLs or a fetch-based adapter.
 
 ## Run
 
