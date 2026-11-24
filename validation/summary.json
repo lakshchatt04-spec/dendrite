@@ -1,0 +1,293 @@
+{
+  "generated_at": "2026-11-24T00:31:12.177277+00:00",
+  "dataset_doi": "10.17632/nyb6mycvfd.1",
+  "images": 28,
+  "positives": 14,
+  "negatives": 14,
+  "baseline": {
+    "dendritic": {
+      "dendrite_area_fraction": {
+        "n": 14,
+        "median": 0.56602,
+        "q1": 0.410836,
+        "q3": 0.9040356436567164,
+        "min": 0.347912,
+        "max": 0.9881074108818011
+      },
+      "feature_count": {
+        "n": 14,
+        "median": 36.5,
+        "q1": 14.75,
+        "q3": 141.0,
+        "min": 1.0,
+        "max": 182.0
+      },
+      "branch_width_median_um": {
+        "n": 14,
+        "median": 3.1221895738081495,
+        "q1": 0.8311539216475053,
+        "q3": 10.92342585498413,
+        "min": 0.43636363636363634,
+        "max": 23.649004644544675
+      },
+      "matrix_gap_median_um": {
+        "n": 14,
+        "median": 2.094999902898615,
+        "q1": 1.1990368597286263,
+        "q3": 6.172126956607984,
+        "min": 0.4610449505835464,
+        "max": 23.363284024325285
+      },
+      "density_pdas_um": {
+        "n": 14,
+        "median": 27.23026011225439,
+        "q1": 5.89634785461969,
+        "q3": 154.62285368667486,
+        "min": 2.6495303067024483,
+        "max": 418.36976028233744
+      }
+    },
+    "non-dendritic": {
+      "dendrite_area_fraction": {
+        "n": 14,
+        "median": 0.45441,
+        "q1": 0.2931345875232775,
+        "q3": 0.537987,
+        "min": 0.00998,
+        "max": 0.8752728544776119
+      },
+      "feature_count": {
+        "n": 14,
+        "median": 39.5,
+        "q1": 15.0,
+        "q3": 66.75,
+        "min": 4.0,
+        "max": 266.0
+      },
+      "branch_width_median_um": {
+        "n": 14,
+        "median": 1.816266632080078,
+        "q1": 0.6568111289631237,
+        "q3": 5.154639175257731,
+        "min": 0.14285714285714285,
+        "max": 9.888186021284623
+      },
+      "matrix_gap_median_um": {
+        "n": 14,
+        "median": 4.737411141030605,
+        "q1": 0.81615534695712,
+        "q3": 9.975748166170987,
+        "min": 0.21428571428571427,
+        "max": 14.545454545454547
+      },
+      "density_pdas_um": {
+        "n": 14,
+        "median": 39.176373425077294,
+        "q1": 13.41013738022896,
+        "q3": 74.78807910884197,
+        "min": 2.1343368023828457,
+        "max": 259.83865986268637
+      }
+    }
+  },
+  "sensitivity": {
+    "bar_visible": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.002543472500729622,
+        "max_abs_relative_change": 0.07721248829538645
+      },
+      "feature_count": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.2
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.21676052460517897
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.11803398874989492
+      }
+    },
+    "background_none": {
+      "dendrite_area_fraction": {
+        "median_relative_change": 0.01149412433195966,
+        "max_abs_relative_change": 0.712915809472418
+      },
+      "feature_count": {
+        "median_relative_change": -0.03349014336917563,
+        "max_abs_relative_change": 0.7
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 27.477082795092297
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.017178380540546156,
+        "max_abs_relative_change": 0.8257418583505537
+      }
+    },
+    "background_gaussian": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.3565827170395296,
+        "max_abs_relative_change": 0.62532862677008
+      },
+      "feature_count": {
+        "median_relative_change": 1.1382783882783882,
+        "max_abs_relative_change": 99.0
+      },
+      "branch_width_median_um": {
+        "median_relative_change": -0.05645950936306059,
+        "max_abs_relative_change": 0.9302514181516313
+      },
+      "density_pdas_um": {
+        "median_relative_change": -0.3144864214869191,
+        "max_abs_relative_change": 0.9
+      }
+    },
+    "background_radius_15": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.04038677127353032,
+        "max_abs_relative_change": 0.42858588243229573
+      },
+      "feature_count": {
+        "median_relative_change": 0.18392098024506126,
+        "max_abs_relative_change": 9.0
+      },
+      "branch_width_median_um": {
+        "median_relative_change": -0.05324853459993996,
+        "max_abs_relative_change": 0.9293081982068674
+      },
+      "density_pdas_um": {
+        "median_relative_change": -0.0781508593010258,
+        "max_abs_relative_change": 0.683772233983162
+      }
+    },
+    "background_radius_60": {
+      "dendrite_area_fraction": {
+        "median_relative_change": 0.006207847663001685,
+        "max_abs_relative_change": 0.5522017245061999
+      },
+      "feature_count": {
+        "median_relative_change": -0.054540420819490586,
+        "max_abs_relative_change": 0.36
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 10.344035636515379
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.028846715398942548,
+        "max_abs_relative_change": 0.24999999999999997
+      }
+    },
+    "smoothing_0": {
+      "dendrite_area_fraction": {
+        "median_relative_change": 0.013863205548384827,
+        "max_abs_relative_change": 0.6397505638848349
+      },
+      "feature_count": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.5
+      },
+      "branch_width_median_um": {
+        "median_relative_change": -0.14357388515825553,
+        "max_abs_relative_change": 0.5075775203946045
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.41421356237309515
+      }
+    },
+    "smoothing_2": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.014792953343657513,
+        "max_abs_relative_change": 0.2889236358619421
+      },
+      "feature_count": {
+        "median_relative_change": -0.0882867132867133,
+        "max_abs_relative_change": 11.0
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.16329468296913568,
+        "max_abs_relative_change": 0.9277289718445018
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.04933784536348218,
+        "max_abs_relative_change": 0.7113248654051871
+      }
+    },
+    "threshold_-0.05": {
+      "dendrite_area_fraction": {
+        "median_relative_change": 0.13227443871999514,
+        "max_abs_relative_change": 0.6270467256607307
+      },
+      "feature_count": {
+        "median_relative_change": -0.2997222222222222,
+        "max_abs_relative_change": 0.7857142857142857
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.04141843782003274,
+        "max_abs_relative_change": 1.0729631524555345
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.19534717772011623,
+        "max_abs_relative_change": 1.1602468994692867
+      }
+    },
+    "threshold_+0.05": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.163361404534038,
+        "max_abs_relative_change": 0.368714342576622
+      },
+      "feature_count": {
+        "median_relative_change": 0.37225274725274726,
+        "max_abs_relative_change": 15.0
+      },
+      "branch_width_median_um": {
+        "median_relative_change": -0.06795095431095699,
+        "max_abs_relative_change": 0.9332431587930722
+      },
+      "density_pdas_um": {
+        "median_relative_change": -0.14378834611258962,
+        "max_abs_relative_change": 0.75
+      }
+    },
+    "min_feature_20": {
+      "dendrite_area_fraction": {
+        "median_relative_change": 0.004350727047410732,
+        "max_abs_relative_change": 0.12015390739020833
+      },
+      "feature_count": {
+        "median_relative_change": 0.6172456575682382,
+        "max_abs_relative_change": 4.0
+      },
+      "branch_width_median_um": {
+        "median_relative_change": -0.06383072621988686,
+        "max_abs_relative_change": 0.9480124757876551
+      },
+      "density_pdas_um": {
+        "median_relative_change": -0.21350595255166477,
+        "max_abs_relative_change": 0.552786404500042
+      }
+    },
+    "min_feature_200": {
+      "dendrite_area_fraction": {
+        "median_relative_change": -0.010572411508720356,
+        "max_abs_relative_change": 0.28677192516916544
+      },
+      "feature_count": {
+        "median_relative_change": -0.556514128532133,
+        "max_abs_relative_change": 0.7692307692307693
+      },
+      "branch_width_median_um": {
+        "median_relative_change": 0.156278455964645,
+        "max_abs_relative_change": 19.40178303092661
+      },
+      "density_pdas_um": {
+        "median_relative_change": 0.5063181818683868,
+        "max_abs_relative_change": 1.081665999466133
+      }
+    }
+  }
+}
