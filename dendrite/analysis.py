@@ -10,6 +10,18 @@ from typing import Any
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
+from scipy.spatial import Voronoi, cKDTree
+
+# Explicit limits keep a small JSON settings part (or a tiny compressed image)
+# from turning into a multi-gigabyte allocation inside a worker thread.
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_KERNEL_RADIUS_PX = 64
+MAX_BACKGROUND_RADIUS_PX = 256
+MAX_SMOOTHING_SIGMA_PX = 64
+MAX_SEPARATION_PX = 64
+MAX_GAP_PEAK_RADIUS_PX = 64
+MAX_MIN_FEATURE_SIZE_PX = MAX_IMAGE_PIXELS
+MAX_UM_PER_PX = 1_000_000.0
 
 DEFAULTS: dict[str, Any] = {
     "polarity": "bright",
@@ -25,6 +37,31 @@ DEFAULTS: dict[str, Any] = {
     "voronoi_dcrit": 0.12,
     "gap_peak_radius_px": 3,
 }
+
+
+def _finite_float(value: Any, name: str) -> float:
+    """Coerce a setting to a finite float, rejecting NaN and infinity."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be a finite number") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be a finite number")
+    return number
+
+
+def _bounded_float(value: Any, name: str, low: float, high: float) -> float:
+    number = _finite_float(value, name)
+    if not low <= number <= high:
+        raise ValueError(f"{name} must be between {low:g} and {high:g}")
+    return number
+
+
+def _bounded_int(value: Any, name: str, low: int, high: int) -> int:
+    number = _bounded_float(value, name, low, high)
+    if number != int(number):
+        raise ValueError(f"{name} must be an integer")
+    return int(number)
 
 
 @dataclass
@@ -89,11 +126,20 @@ def load_image(
     elif float(np.max(gray, initial=0.0)) > 1.0:
         gray = gray / 255.0
 
-    return np.clip(gray, 0.0, 1.0).astype(np.float32)
+    normalized = np.clip(gray, 0.0, 1.0).astype(np.float32)
+    if normalized.size > MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"Image has {normalized.size} pixels; the limit is {MAX_IMAGE_PIXELS}"
+        )
+    if not np.isfinite(normalized).all():
+        raise ValueError("Image contains non-finite pixel values")
+    return normalized
 
 
 def _disk(radius_px: float) -> np.ndarray:
-    radius = int(max(1, round(radius_px)))
+    radius = int(
+        max(1, min(round(_finite_float(radius_px, "radius_px")), MAX_KERNEL_RADIUS_PX))
+    )
     y, x = np.ogrid[-radius : radius + 1, -radius : radius + 1]
     return (x * x + y * y) <= radius * radius
 
@@ -307,11 +353,10 @@ def _gap_widths(mask: np.ndarray, structure: np.ndarray, peak_radius_px: int) ->
     if count == 0:
         return []
 
-    widths: list[float] = []
-    for label_id in range(1, count + 1):
-        peak_distance = float(np.max(distance[peak_labels == label_id]))
-        widths.append(2.0 * peak_distance)
-    return widths
+    # One linear pass instead of allocating a full-size boolean mask per peak.
+    peak_maxima = np.zeros(count + 1, dtype=np.float32)
+    np.maximum.at(peak_maxima, peak_labels[peaks], distance[peaks])
+    return [2.0 * float(value) for value in peak_maxima[1:] if value > 0.0]
 
 
 def _spacing_metrics(
@@ -332,15 +377,13 @@ def _spacing_metrics(
     voronoi_px: list[float] = []
 
     if count >= 2:
-        differences = points[:, None, :] - points[None, :, :]
-        distances = np.linalg.norm(differences, axis=2)
-        np.fill_diagonal(distances, np.inf)
-        nearest_px = [float(value) for value in distances.min(axis=1)]
+        # cKDTree is O(N log N) in time and O(N) in memory; the previous
+        # all-pairs matrix was O(N^2) in both.
+        tree = cKDTree(points)
+        nearest_px = [float(value) for value in tree.query(points, k=2)[0][:, 1]]
 
     if count >= 4:
         try:
-            from scipy.spatial import Voronoi
-
             # Voronoi expects (x, y); our core points are stored as (row, col).
             voronoi = Voronoi(points[:, ::-1])
             scale = density_pdas_px
@@ -414,19 +457,16 @@ def render_overlay(
     if skeleton is not None and np.any(skeleton):
         output[skeleton] = np.array([0.05, 1.0, 0.25], dtype=np.float32)
 
-    if core_points is not None:
-        for row, column in core_points:
-            center_row = int(round(float(row)))
-            center_column = int(round(float(column)))
-            row_start = max(0, center_row - 1)
-            row_end = min(output.shape[0] - 1, center_row + 1)
-            column_start = max(0, center_column - 1)
-            column_end = min(output.shape[1] - 1, center_column + 1)
-            output[row_start : row_end + 1, column_start : column_end + 1] = [
-                1.0,
-                1.0,
-                0.0,
-            ]
+    if core_points is not None and len(core_points):
+        centers = np.rint(np.asarray(core_points, dtype=np.float64)).astype(int)
+        rows = np.clip(centers[:, 0], 0, output.shape[0] - 1)
+        columns = np.clip(centers[:, 1], 0, output.shape[1] - 1)
+        for row_offset in (-1, 0, 1):
+            for column_offset in (-1, 0, 1):
+                output[
+                    np.clip(rows + row_offset, 0, output.shape[0] - 1),
+                    np.clip(columns + column_offset, 0, output.shape[1] - 1),
+                ] = [1.0, 1.0, 0.0]
 
     return (np.clip(output, 0.0, 1.0) * 255).astype(np.uint8)
 
@@ -449,6 +489,8 @@ def to_png_bytes(image: np.ndarray) -> bytes:
 def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
     settings = dict(DEFAULTS)
     if overrides:
+        if not isinstance(overrides, dict):
+            raise ValueError("settings must be a JSON object")
         unknown = set(overrides) - set(DEFAULTS)
         if unknown:
             raise ValueError(f"Unknown analysis settings: {sorted(unknown)}")
@@ -458,24 +500,48 @@ def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
         raise ValueError("polarity must be 'bright' or 'dark'")
     if settings["background_method"] not in {"none", "gaussian", "rolling_ball"}:
         raise ValueError("background_method must be 'none', 'gaussian', or 'rolling_ball'")
-    if float(settings["background_radius_px"]) < 0:
-        raise ValueError("background_radius_px must be non-negative")
-    if float(settings["smoothing_sigma_px"]) < 0:
-        raise ValueError("smoothing_sigma_px must be non-negative")
-    if not -1.0 <= float(settings["threshold_offset"]) <= 1.0:
-        raise ValueError("threshold_offset must be between -1 and 1")
-    if int(settings["min_feature_size_px"]) < 0:
-        raise ValueError("min_feature_size_px must be non-negative")
-    if int(settings["separation_px"]) < 0:
-        raise ValueError("separation_px must be non-negative")
-    if int(settings["connectivity"]) not in {1, 2}:
-        raise ValueError("connectivity must be 1 or 2")
-    if float(settings["um_per_px"]) <= 0:
-        raise ValueError("um_per_px must be positive")
-    if not 0.0 <= float(settings["voronoi_dcrit"]) <= 1.0:
-        raise ValueError("voronoi_dcrit must be between 0 and 1")
-    if int(settings["gap_peak_radius_px"]) < 0:
-        raise ValueError("gap_peak_radius_px must be non-negative")
+    if not isinstance(settings["fill_holes"], bool):
+        raise ValueError("fill_holes must be a boolean")
+
+    # Coerce once here so every downstream consumer sees plain, bounded,
+    # finite Python numbers instead of re-parsing attacker-controlled values.
+    settings["background_radius_px"] = _bounded_float(
+        settings["background_radius_px"],
+        "background_radius_px",
+        0.0,
+        MAX_BACKGROUND_RADIUS_PX,
+    )
+    settings["smoothing_sigma_px"] = _bounded_float(
+        settings["smoothing_sigma_px"],
+        "smoothing_sigma_px",
+        0.0,
+        MAX_SMOOTHING_SIGMA_PX,
+    )
+    settings["threshold_offset"] = _bounded_float(
+        settings["threshold_offset"], "threshold_offset", -1.0, 1.0
+    )
+    settings["min_feature_size_px"] = _bounded_int(
+        settings["min_feature_size_px"],
+        "min_feature_size_px",
+        0,
+        MAX_MIN_FEATURE_SIZE_PX,
+    )
+    settings["separation_px"] = _bounded_int(
+        settings["separation_px"], "separation_px", 0, MAX_SEPARATION_PX
+    )
+    settings["connectivity"] = _bounded_int(settings["connectivity"], "connectivity", 1, 2)
+    settings["um_per_px"] = _bounded_float(
+        settings["um_per_px"], "um_per_px", 1e-9, MAX_UM_PER_PX
+    )
+    settings["voronoi_dcrit"] = _bounded_float(
+        settings["voronoi_dcrit"], "voronoi_dcrit", 0.0, 1.0
+    )
+    settings["gap_peak_radius_px"] = _bounded_int(
+        settings["gap_peak_radius_px"],
+        "gap_peak_radius_px",
+        0,
+        MAX_GAP_PEAK_RADIUS_PX,
+    )
 
     return settings
 
@@ -545,6 +611,12 @@ def analyze_image(
     features: list[dict[str, Any]] = []
     core_points: list[tuple[float, float]] = []
     branch_widths_px: list[float] = []
+    # A single indexed call avoids rescanning the full image once per feature.
+    centroids = (
+        ndi.center_of_mass(mask, labels, list(range(1, feature_count + 1)))
+        if feature_count
+        else []
+    )
 
     for label_id in range(1, feature_count + 1):
         region = objects[label_id - 1]
@@ -554,7 +626,7 @@ def analyze_image(
         distance_region = foreground_distance[region]
 
         area_px = float(np.count_nonzero(component))
-        centroid = ndi.center_of_mass(mask, labels, label_id)
+        centroid = centroids[label_id - 1]
         equivalent_diameter_px = 2.0 * math.sqrt(area_px / math.pi)
 
         distance_values = np.where(component, distance_region, -np.inf)
