@@ -10,6 +10,15 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
+from dendrite.calibration import (
+    apply_quality_gates,
+    calibration_uncertainty_pct,
+    gated_features,
+    gated_metrics,
+    parse_calibration,
+    quality_view,
+    validate_calibration,
+)
 from dendrite.server import DendriteHandler, _json_safe, sample_png
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -43,6 +52,114 @@ def multipart_body(
     chunks.append(b"\r\n")
     chunks.append(f"--{BOUNDARY}--\r\n".encode("utf-8"))
     return b"".join(chunks), f"multipart/form-data; boundary={BOUNDARY}"
+
+
+class CalibrationContractTests(unittest.TestCase):
+    def test_parse_calibration_normalizes_form_and_settings_inputs(self) -> None:
+        parsed = parse_calibration(
+            {
+                "um_per_px": "0.65",
+                "scale_bar_px": "100",
+                "scale_bar_confidence": "HIGH",
+                "bar_masked": "true",
+            },
+            {"um_per_px": 1.0, "scale_bar_px": 20},
+        )
+        self.assertEqual(
+            parsed,
+            {
+                "um_per_px": 0.65,
+                "scale_bar_px": 100.0,
+                "scale_bar_confidence": "high",
+                "bar_masked": True,
+            },
+        )
+
+    def test_parse_calibration_rejects_bad_inputs(self) -> None:
+        for values in (
+            {"scale_bar_px": 0},
+            {"scale_bar_px": "many"},
+            {"scale_bar_confidence": "maybe"},
+            {"bar_masked": "perhaps"},
+            {"um_per_px": float("nan")},
+        ):
+            with self.subTest(values=values):
+                with self.assertRaises(ValueError):
+                    validate_calibration(values)
+
+    def test_uncertainty_is_relative_bar_edge_error(self) -> None:
+        self.assertEqual(calibration_uncertainty_pct(100), 1.0)
+        self.assertEqual(calibration_uncertainty_pct(50), 2.0)
+        self.assertIsNone(calibration_uncertainty_pct(None))
+        self.assertIsNone(calibration_uncertainty_pct(0))
+
+    def test_quality_view_falls_back_and_applies_gates(self) -> None:
+        class Result:
+            metrics = {
+                "dendrite_area_fraction": 0.98,
+                "feature_count": 2,
+                "image_area_um2": 100.0,
+                "image_area_px2": 400.0,
+                "branch_width": {"mean_px": 8.0, "mean_um": 4.0},
+            }
+            features = [{"branch_width_px": 8.0, "branch_width_um": 4.0}]
+            distributions = {"branch_width_px": [8.0]}
+
+        calibration = {
+            "um_per_px": 0.5,
+            "scale_bar_px": 100,
+            "scale_bar_confidence": "low",
+            "bar_masked": False,
+        }
+        view = quality_view(Result(), calibration)
+        self.assertIn("merged_saturated", view.flags)
+        self.assertIn("bar_contamination", view.flags)
+        self.assertIn("calibration_low_confidence", view.flags)
+        self.assertTrue(view.suppress_morphology)
+        self.assertTrue(view.withhold_physical)
+        self.assertEqual(view.uncertainty_pct, 1.0)
+
+        payload = {
+            "metrics": Result.metrics,
+            "features": Result.features,
+            "distributions": Result.distributions,
+        }
+        gated = apply_quality_gates(payload, view)
+        self.assertIsNone(gated["metrics"]["image_area_um2"])
+        self.assertEqual(gated["metrics"]["image_area_px2"], 400.0)
+        self.assertIsNone(gated["metrics"]["branch_width"])
+        self.assertEqual(gated["quality_flags"], view.flags)
+        self.assertEqual(gated["calibration_uncertainty_pct"], 1.0)
+
+        self.assertTrue(
+            all(value is None for value in gated_features(Result.features, view)[0].values())
+        )
+        self.assertIsNone(gated["distributions"]["branch_width_px"])
+        self.assertEqual(gated["metrics"]["dendrite_area_fraction"], 0.98)
+        self.assertEqual(gated_metrics(Result.metrics, view)["image_area_px2"], 400.0)
+
+    def test_core_flags_are_authoritative(self) -> None:
+        class Result:
+            quality_flags = ["merged_saturated"]
+            calibration_uncertainty_pct = 2.0
+            quality_detail = {"source": "analysis"}
+            metrics = {"dendrite_area_fraction": 0.2, "feature_count": 100}
+            distributions = {}
+            features = []
+
+        view = quality_view(
+            Result(),
+            {
+                "scale_bar_px": 100,
+                "scale_bar_confidence": "high",
+                "bar_masked": True,
+            },
+        )
+        self.assertEqual(view.flags, ["merged_saturated"])
+        self.assertEqual(view.uncertainty_pct, 2.0)
+        self.assertEqual(view.detail, {"source": "analysis"})
+        self.assertTrue(view.suppress_morphology)
+        self.assertFalse(view.withhold_physical)
 
 
 class ServerTests(unittest.TestCase):
