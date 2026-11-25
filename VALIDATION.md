@@ -4,7 +4,8 @@ This document records what has actually been checked on real micrographs, what
 the results support, and where the analysis core is not yet defensible. The
 synthetic-image unit tests in `tests/` remain the source of truth for exact
 mask-based correctness; this document is about calibration, stability, and
-failure boundaries on real data.
+failure boundaries on real data. Numerical tolerances and the measurement-only
+scope decision are recorded separately in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Dataset and scope
 
@@ -190,3 +191,14 @@ Use these as measured boundaries, not as universal scientific constants:
 - A nonzero dendrite-area measurement on a non-dendritic control is a real
   failure mode: this version quantifies morphology but does not classify
   micrographs.
+
+## Acceptance criteria
+
+v1 is judged as a **measurement tool**, not a classifier. The provisional
+tolerances (10% relative error for area fraction and spacing, Dice ≥0.85 /
+IoU ≥0.74 when masks exist, ≤1 px boundary displacement, calibration uncertainty
+≤2%, and mandatory quality flags for saturated fields) and their literature
+sources are in [ACCEPTANCE.md](ACCEPTANCE.md). On the evidence above, the
+pixel-error and stability checks cannot yet be signed off: there are no pixel
+masks, parameter sensitivity exceeds the 10% stability target for several
+settings, and 4/14 dendritic fields are merged/saturated.

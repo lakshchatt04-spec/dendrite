@@ -2,11 +2,16 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** the local web app is implemented and tested end to end. The API follows [API.md](API.md) v1. A public validation dataset has been selected and documented below; real-image validation is still outstanding.
+**Status:** the local web app is implemented and tested end to end. The API follows [API.md](API.md) v1. Real-image validation on the selected dataset is complete; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision and provisional error tolerances.
 
 ## Purpose
 
 When molten metal solidifies, crystals can grow into branching, tree-like structures called dendrites. Their size, spacing, and shape influence the final material’s strength and reliability. This tool helps researchers measure those structures automatically instead of tracing them by hand.
+
+**Scope for v1:** measurement only. The tool reports morphology for the field the
+user selected; it does not classify a micrograph as dendritic or non-dendritic.
+Classification is deferred until pixel-labelled data and separate acceptance
+criteria are available ([ACCEPTANCE.md](ACCEPTANCE.md)).
 
 ## Done looks like
 
@@ -195,6 +200,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 3. Derive `um_per_px` per Mendeley image from `Metadata.docx` plus the image scale bar before reporting physical sizes.
 4. Extract a small MDF `HandSeg` slice/mask subset for quantitative IoU/Dice and area-fraction error checks.
 5. Report both pixel metrics and physical-unit metrics; never mix scale-bar-derived calibration with the default `1.0 um/px`.
+6. Judge the results against the provisional tolerances and quality gates in [ACCEPTANCE.md](ACCEPTANCE.md); keep classification out of scope until it has its own labelled sign-off set.
 
 ## Design decisions
 
@@ -204,6 +210,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 - **Calibration-aware:** accepts µm/pixel so measurements can be physical, not just pixel counts.
 - **Adjustable and auditable:** segmentation settings are saved with outputs.
 - **Reproducible output:** settings, metrics, CSVs, plots, and overlay PNG are bundled in a report ZIP.
+- **Measurement-only:** v1 quantifies morphology; it makes no dendritic/non-dendritic decision ([ACCEPTANCE.md](ACCEPTANCE.md)).
 
 ## Build steps
 
