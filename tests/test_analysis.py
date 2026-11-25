@@ -268,6 +268,26 @@ class QualityFlagTests(unittest.TestCase):
         self.assertAlmostEqual(result.calibration_uncertainty_pct, 2.5)
         self.assertFalse(result.quality_detail["calibration_meets_2pct"])
 
+    def test_gated_dict_nulls_nested_physical_summary_values(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=10)
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            scale_bar_px=100,
+            scale_bar_confidence="low",
+            bar_masked=True,
+        )
+
+        self.assertEqual(result.quality_flags, ["calibration_low_confidence"])
+        payload = result.gated_dict()
+        self.assertIsNone(payload["metrics"]["image_area_um2"])
+        self.assertIsNone(payload["metrics"]["branch_width"]["mean_um"])
+        self.assertIsNotNone(payload["metrics"]["branch_width"]["mean_px"])
+        for feature in payload["features"]:
+            self.assertIsNone(feature["area_um2"])
+            self.assertIsNotNone(feature["area_px2"])
+
     def test_saturated_field_nulls_morphology_and_physical_fields(self) -> None:
         image = self._saturated_image()
         result = analyze_image(
