@@ -14,6 +14,7 @@ METADATA_TXT = Path("data/metadata.txt")
 METADATA_CSV = Path("data/metadata.csv")
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".gif", ".png", ".tif", ".tiff", ".bmp"}
+MAX_ENTRY_BYTES = 50 * 1024 * 1024
 
 MICROSCOPY_PATTERNS = [
     "Scanning electron microscopy (SEM)",
@@ -94,15 +95,26 @@ def parse_line(line: str, line_number: int) -> dict[str, object]:
     }
 
 
+def archive_target(filename: str) -> Path:
+    """Resolve an archive entry, rejecting absolute paths and traversal."""
+    root = IMAGE_ROOT.resolve()
+    target = (root / filename).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError(f"Unsafe archive entry: {filename!r}")
+    return target
+
+
 def main() -> None:
     IMAGE_ROOT.mkdir(parents=True, exist_ok=True)
 
     with ZipFile(ARCHIVE) as archive:
         for info in archive.infolist():
             suffix = Path(info.filename).suffix.lower()
-            if suffix not in IMAGE_SUFFIXES:
+            if info.is_dir() or suffix not in IMAGE_SUFFIXES:
                 continue
-            target = IMAGE_ROOT / info.filename
+            if info.file_size > MAX_ENTRY_BYTES:
+                raise ValueError(f"Archive entry is too large: {info.filename!r}")
+            target = archive_target(info.filename)
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists() or target.stat().st_size != info.file_size:
                 target.write_bytes(archive.read(info.filename))
