@@ -1,0 +1,198 @@
+{
+  "images": 28,
+  "runs": 336,
+  "thresholds": {
+    "known_saturated_images": [
+      "Dendritic/11.jpg",
+      "Dendritic/12.1.jpg",
+      "Dendritic/13.jpg",
+      "Dendritic/5.1.jpg"
+    ],
+    "saturated_runs": 48,
+    "saturated_runs_flagged": 43,
+    "unflagged_saturated_runs": [
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction": 0.365976,
+        "feature_count": 300
+      },
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction": 0.841284,
+        "feature_count": 18
+      },
+      {
+        "image": "Dendritic/11.jpg",
+        "variant": "background_gaussian",
+        "area_fraction": 0.7348022598870056,
+        "feature_count": 89
+      },
+      {
+        "image": "Dendritic/12.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction": 0.5386800373134328,
+        "feature_count": 200
+      },
+      {
+        "image": "Dendritic/13.jpg",
+        "variant": "background_gaussian",
+        "area_fraction": 0.8595168855534709,
+        "feature_count": 22
+      }
+    ],
+    "unflagged_interpretation": "The gate is evaluated on each analysed variant; these labelled saturated images fall below the area/count gate under the listed background variants.",
+    "bar_visible_runs": 28,
+    "bar_visible_runs_flagged": 28,
+    "masked_runs_flagged_as_bar": 0,
+    "gates": {
+      "area_fraction_above": 0.9,
+      "feature_count_at_or_below": 3
+    }
+  },
+  "stability": {
+    "background_none": {
+      "area_fraction": {
+        "median_relative_change": 0.01149412433195966,
+        "max_abs_relative_change": 0.712915809472418
+      },
+      "feature_count": {
+        "median_relative_change": -0.03349014336917563,
+        "max_abs_relative_change": 0.7
+      }
+    },
+    "background_gaussian": {
+      "area_fraction": {
+        "median_relative_change": -0.3565827170395296,
+        "max_abs_relative_change": 0.62532862677008
+      },
+      "feature_count": {
+        "median_relative_change": 1.1382783882783882,
+        "max_abs_relative_change": 99.0
+      }
+    },
+    "background_radius_15": {
+      "area_fraction": {
+        "median_relative_change": -0.04038677127353032,
+        "max_abs_relative_change": 0.42858588243229573
+      },
+      "feature_count": {
+        "median_relative_change": 0.18392098024506126,
+        "max_abs_relative_change": 9.0
+      }
+    },
+    "background_radius_60": {
+      "area_fraction": {
+        "median_relative_change": 0.006207847663001685,
+        "max_abs_relative_change": 0.5522017245061999
+      },
+      "feature_count": {
+        "median_relative_change": -0.054540420819490586,
+        "max_abs_relative_change": 0.36
+      }
+    },
+    "smoothing_0": {
+      "area_fraction": {
+        "median_relative_change": 0.013863205548384827,
+        "max_abs_relative_change": 0.6397505638848349
+      },
+      "feature_count": {
+        "median_relative_change": 0.0,
+        "max_abs_relative_change": 0.5
+      }
+    },
+    "smoothing_2": {
+      "area_fraction": {
+        "median_relative_change": -0.014792953343657513,
+        "max_abs_relative_change": 0.2889236358619421
+      },
+      "feature_count": {
+        "median_relative_change": -0.0882867132867133,
+        "max_abs_relative_change": 11.0
+      }
+    },
+    "threshold_-0.05": {
+      "area_fraction": {
+        "median_relative_change": 0.05427917325943716,
+        "max_abs_relative_change": 0.14726301848274478
+      },
+      "feature_count": {
+        "median_relative_change": -0.12698412698412698,
+        "max_abs_relative_change": 0.5384615384615384
+      }
+    },
+    "threshold_+0.05": {
+      "area_fraction": {
+        "median_relative_change": -0.045926665051120585,
+        "max_abs_relative_change": 0.09674936977577284
+      },
+      "feature_count": {
+        "median_relative_change": 0.09962779156327545,
+        "max_abs_relative_change": 5.0
+      }
+    },
+    "min_feature_20": {
+      "area_fraction": {
+        "median_relative_change": 0.004350727047410732,
+        "max_abs_relative_change": 0.12015390739020833
+      },
+      "feature_count": {
+        "median_relative_change": 0.6172456575682382,
+        "max_abs_relative_change": 4.0
+      }
+    },
+    "min_feature_200": {
+      "area_fraction": {
+        "median_relative_change": -0.010572411508720356,
+        "max_abs_relative_change": 0.28677192516916544
+      },
+      "feature_count": {
+        "median_relative_change": -0.556514128532133,
+        "max_abs_relative_change": 0.7692307692307693
+      }
+    }
+  },
+  "documented_pre_fix": {
+    "background_none": {
+      "area_fraction_median_relative_change": 0.01149412433195966,
+      "feature_count_median_relative_change": -0.03349014336917563
+    },
+    "background_gaussian": {
+      "area_fraction_median_relative_change": -0.3565827170395296,
+      "feature_count_median_relative_change": 1.1382783882783882
+    },
+    "background_radius_15": {
+      "area_fraction_median_relative_change": -0.04038677127353032,
+      "feature_count_median_relative_change": 0.18392098024506126
+    },
+    "background_radius_60": {
+      "area_fraction_median_relative_change": 0.006207847663001685,
+      "feature_count_median_relative_change": -0.054540420819490586
+    },
+    "smoothing_0": {
+      "area_fraction_median_relative_change": 0.013863205548384827,
+      "feature_count_median_relative_change": 0.0
+    },
+    "smoothing_2": {
+      "area_fraction_median_relative_change": -0.014792953343657513,
+      "feature_count_median_relative_change": -0.0882867132867133
+    },
+    "threshold_-0.05": {
+      "area_fraction_median_relative_change": 0.13227443871999514,
+      "feature_count_median_relative_change": -0.2997222222222222
+    },
+    "threshold_+0.05": {
+      "area_fraction_median_relative_change": -0.163361404534038,
+      "feature_count_median_relative_change": 0.37225274725274726
+    },
+    "min_feature_20": {
+      "area_fraction_median_relative_change": 0.004350727047410732,
+      "feature_count_median_relative_change": 0.6172456575682382
+    },
+    "min_feature_200": {
+      "area_fraction_median_relative_change": -0.010572411508720356,
+      "feature_count_median_relative_change": -0.556514128532133
+    }
+  }
+}
