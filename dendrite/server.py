@@ -7,6 +7,7 @@ import mimetypes
 import threading
 import traceback
 import uuid
+from functools import lru_cache
 from datetime import datetime, timezone
 from email import policy
 from email.parser import BytesParser
@@ -25,11 +26,17 @@ from .sample import synthetic_dendrite_image
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_IMAGE_DIMENSION = 20_000
+MAX_SOURCE_NAME_CHARS = 200
+MAX_SEED = 2**31 - 1
 MAX_JOBS = 20
+MAX_ACTIVE_JOBS = 8
 API_VERSION = 1
 
 JOBS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
+WORKER_SLOTS = threading.BoundedSemaphore(MAX_ACTIVE_JOBS)
 
 
 def _json_safe(value: Any) -> Any:
@@ -66,6 +73,12 @@ def _content_type(name: str) -> str:
     }:
         content_type += "; charset=utf-8"
     return content_type
+
+
+@lru_cache(maxsize=128)
+def _read_static(candidate: Path, mtime_ns: int) -> bytes:
+    """Cache static UI bytes, invalidating automatically when a file changes."""
+    return candidate.read_bytes()
 
 
 def _zip_files(files: dict[str, bytes]) -> bytes:
@@ -140,11 +153,31 @@ def decode_image(image_bytes: bytes) -> tuple[int, int]:
         with Image.open(io.BytesIO(image_bytes)) as check:
             check.verify()
         with Image.open(io.BytesIO(image_bytes)) as image:
-            return int(image.width), int(image.height)
+            width, height = int(image.width), int(image.height)
     except Exception as exc:
         raise ApiError("invalid_image", "Uploaded file is not a valid image", 400) from exc
 
+    if (
+        width <= 0
+        or height <= 0
+        or width > MAX_IMAGE_DIMENSION
+        or height > MAX_IMAGE_DIMENSION
+        or width * height > MAX_IMAGE_PIXELS
+    ):
+        raise ApiError("invalid_image", "Image dimensions exceed the supported limit", 400)
+    return width, height
 
+
+def parse_seed(raw: str) -> int:
+    """Return a safe sample seed, falling back to 0 for invalid values."""
+    try:
+        seed = int(raw)
+    except (TypeError, ValueError):
+        return 0
+    return seed if 0 <= seed <= MAX_SEED else 0
+
+
+@lru_cache(maxsize=128)
 def sample_png(seed: int = 0) -> bytes:
     """Return a deterministic synthetic dendrite image as PNG bytes."""
     image, _ = synthetic_dendrite_image(
@@ -163,12 +196,12 @@ def _created_at() -> str:
 
 
 def _process_job(job_id: str, image_bytes: bytes, settings: dict[str, Any], source_name: str) -> None:
-    with JOBS_LOCK:
-        if job_id not in JOBS:
-            return
-        JOBS[job_id]["status"] = "running"
-
     try:
+        with JOBS_LOCK:
+            if job_id not in JOBS:
+                return
+            JOBS[job_id]["status"] = "running"
+
         result = analyze_image(image_bytes, **settings)
         files = build_report_files(result)
         report = _zip_files(files)
@@ -191,15 +224,18 @@ def _process_job(job_id: str, image_bytes: bytes, settings: dict[str, Any], sour
             }
             job["report_url"] = f"/api/jobs/{job_id}/report"
             job["status"] = "complete"
-    except Exception as exc:  # pragma: no cover - defensive terminal state
+    except Exception:
+        # Log the details locally; never send raw exception text to a client.
         traceback.print_exc()
         with JOBS_LOCK:
             if job_id in JOBS:
                 JOBS[job_id]["status"] = "error"
                 JOBS[job_id]["error"] = {
                     "code": "internal_error",
-                    "message": str(exc),
+                    "message": "Analysis failed unexpectedly",
                 }
+    finally:
+        WORKER_SLOTS.release()
 
 
 def job_snapshot(job_id: str) -> dict[str, Any]:
@@ -273,11 +309,18 @@ class DendriteHandler(BaseHTTPRequestHandler):
             self._send_error("not_found", "Not found", 404)
             return
 
+        try:
+            modified_ns = candidate.stat().st_mtime_ns
+        except OSError:
+            self._send_error("not_found", "Not found", 404)
+            return
         if not candidate.is_file():
             self._send_error("not_found", "Not found", 404)
             return
 
-        self._send_bytes(candidate.read_bytes(), _content_type(candidate.name))
+        self._send_bytes(
+            _read_static(candidate, modified_ns), _content_type(candidate.name)
+        )
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
         parsed = urlparse(self.path)
@@ -292,10 +335,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/sample.png":
                 query = parse_qs(parsed.query)
-                try:
-                    seed = int(query.get("seed", ["0"])[0])
-                except (TypeError, ValueError):
-                    seed = 0
+                seed = parse_seed(query.get("seed", ["0"])[0])
                 self._send_bytes(sample_png(seed), "image/png")
                 return
             if path.startswith("/api/jobs/"):
@@ -307,6 +347,9 @@ class DendriteHandler(BaseHTTPRequestHandler):
             self._serve_static(path)
         except ApiError as exc:
             self._handle_api_error(exc)
+        except Exception:
+            traceback.print_exc()
+            self._send_error("internal_error", "Unexpected server error", 500)
 
     def _handle_job_get(self, path: str) -> None:
         remainder = path[len("/api/jobs/") :]
@@ -317,23 +360,29 @@ class DendriteHandler(BaseHTTPRequestHandler):
 
         if rest.startswith("artifacts/"):
             artifact_name = unquote(rest[len("artifacts/") :])
-            snapshot = job_snapshot(job_id)
-            if snapshot["status"] != "complete":
-                raise ApiError("not_complete", "Analysis is not complete", 409)
+            # Validate and copy the bytes under one lock so eviction cannot
+            # remove the job between the status check and the artifact read.
             with JOBS_LOCK:
-                files = JOBS[job_id]["files"]
-            if artifact_name not in files:
+                job = JOBS.get(job_id)
+                if not job:
+                    raise ApiError("not_found", "Job not found", 404)
+                if job["status"] != "complete":
+                    raise ApiError("not_complete", "Analysis is not complete", 409)
+                content = job["files"].get(artifact_name)
+            if content is None:
                 raise ApiError("not_found", "Artifact not found", 404)
-            self._send_bytes(files[artifact_name], _content_type(artifact_name))
+            self._send_bytes(content, _content_type(artifact_name))
             return
 
         if rest == "report":
-            snapshot = job_snapshot(job_id)
-            if snapshot["status"] != "complete":
-                raise ApiError("not_complete", "Analysis is not complete", 409)
             with JOBS_LOCK:
-                report = JOBS[job_id]["report"]
-                source_name = JOBS[job_id]["source_name"]
+                job = JOBS.get(job_id)
+                if not job:
+                    raise ApiError("not_found", "Job not found", 404)
+                if job["status"] != "complete":
+                    raise ApiError("not_complete", "Analysis is not complete", 409)
+                report = job["report"]
+                source_name = job["source_name"]
             filename = f"{safe_report_name(source_name)}_dendrite_report.zip"
             self._send_bytes(report, "application/zip", filename=filename)
             return
@@ -354,6 +403,13 @@ class DendriteHandler(BaseHTTPRequestHandler):
 
         try:
             content_type = self.headers.get("Content-Type", "")
+            # This value is interpolated into synthetic MIME headers below.
+            if (
+                len(content_type) > 512
+                or "\r" in content_type
+                or "\n" in content_type
+            ):
+                raise ApiError("invalid_request", "Invalid Content-Type", 400)
             if not content_type.lower().startswith("multipart/form-data"):
                 raise ApiError(
                     "invalid_request", "Expected multipart/form-data", 400
@@ -374,6 +430,8 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 )
 
             body = self.rfile.read(content_length)
+            if len(body) != content_length:
+                raise ApiError("invalid_request", "Incomplete request body", 400)
             fields, files = parse_multipart(body, content_type)
             if "image" not in files:
                 raise ApiError("invalid_request", "No image was uploaded", 400)
@@ -386,7 +444,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
             settings = parse_settings(fields)
             source_name = (
                 fields.get("source_name") or filename or "image"
-            ).strip() or "image"
+            ).strip()[:MAX_SOURCE_NAME_CHARS] or "image"
 
             job_id = uuid.uuid4().hex
             job = {
@@ -416,12 +474,22 @@ class DendriteHandler(BaseHTTPRequestHandler):
                     del JOBS[stale]
                 JOBS[job_id] = job
 
-            worker = threading.Thread(
-                target=_process_job,
-                args=(job_id, image_bytes, settings, source_name),
-                daemon=True,
-            )
-            worker.start()
+            if not WORKER_SLOTS.acquire(blocking=False):
+                with JOBS_LOCK:
+                    JOBS.pop(job_id, None)
+                raise ApiError(
+                    "too_many_jobs", "Too many analyses are running; try again shortly", 429
+                )
+            try:
+                worker = threading.Thread(
+                    target=_process_job,
+                    args=(job_id, image_bytes, settings, source_name),
+                    daemon=True,
+                )
+                worker.start()
+            except Exception:
+                WORKER_SLOTS.release()
+                raise
 
             self._send_json(
                 {
@@ -434,12 +502,26 @@ class DendriteHandler(BaseHTTPRequestHandler):
             )
         except ApiError as exc:
             self._handle_api_error(exc)
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
-            self._send_error("internal_error", str(exc), 500)
+            self._send_error("internal_error", "Unexpected server error", 500)
 
 
-def main(host: str = "127.0.0.1", port: int = 8000) -> None:
+def is_loopback(host: str) -> bool:
+    """Return True for addresses that cannot be reached from another machine."""
+    return host.lower() in {"127.0.0.1", "localhost", "::1", "ip6-localhost"}
+
+
+def main(host: str = "127.0.0.1", port: int = 8000, allow_remote: bool = False) -> None:
+    if not is_loopback(host) and not allow_remote:
+        raise SystemExit(
+            "Refusing to bind to a non-loopback address: this API has no "
+            "authentication. Pass --allow-remote (or set DENDRITE_ALLOW_REMOTE=1) "
+            "only on a trusted network."
+        )
+    if not 0 < port <= 65535:
+        raise SystemExit("port must be between 1 and 65535")
+
     server = ThreadingHTTPServer((host, port), DendriteHandler)
     print(f"Dendrite is running at http://{host}:{port}")
     print("Press Ctrl+C to stop.")
