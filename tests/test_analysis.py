@@ -6,7 +6,7 @@ import numpy as np
 
 import json
 
-from dendrite.analysis import analyze_image, validate_settings
+from dendrite.analysis import analyze_image, neighbourhood_stability, validate_settings
 from dendrite.sample import (
     synthetic_band_sample,
     synthetic_core_array,
@@ -291,7 +291,11 @@ class QualityFlagTests(unittest.TestCase):
             "density_pdas_px",
             "density_pdas_um",
         ):
-            self.assertIsNone(payload["metrics"][key])
+            value = payload["metrics"][key]
+            if isinstance(value, dict):
+                self.assertTrue(all(item is None for item in value.values()))
+            else:
+                self.assertIsNone(value)
         self.assertEqual(payload["metrics"]["dendrite_area_fraction"], result.metrics["dendrite_area_fraction"])
         self.assertEqual(payload["metrics"]["dendrite_pixels"], result.metrics["dendrite_pixels"])
         for feature in payload["features"]:
@@ -336,6 +340,80 @@ class QualityFlagTests(unittest.TestCase):
         )
         self.assertEqual(settings["scale_bar_px"], 275.0)
         self.assertIs(settings["bar_masked"], True)
+
+
+class StabilityTests(unittest.TestCase):
+    def test_threshold_offset_scales_with_class_contrast(self) -> None:
+        # Speckles stretch the full intensity range to ~1.0 while the Otsu
+        # class separation stays near 0.3. The offset must use the latter.
+        image = np.full((128, 128), 0.4, dtype=np.float32)
+        image[:, 40:48] = 0.7
+        image[0, 0] = 0.0
+        image[0, 1] = 1.0
+        result = analyze_image(
+            image,
+            background_method="none",
+            smoothing_sigma_px=0.0,
+            min_feature_size_px=1,
+            threshold_offset=0.05,
+        )
+        scale = result.quality_detail["threshold_scale"]
+        self.assertGreater(scale, 0.2)
+        self.assertLess(scale, 0.5)
+        self.assertAlmostEqual(
+            result.applied_threshold, result.otsu_threshold + 0.05 * scale
+        )
+
+    def test_offset_neighbourhood_keeps_area_within_tolerance(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=4, cols=4, spacing=28, radius=10, illumination=0.6
+        )
+        common = {
+            "background_method": "none",
+            "smoothing_sigma_px": 1.0,
+            "min_feature_size_px": 20,
+        }
+        areas = [
+            analyze_image(image, **common, threshold_offset=offset).metrics[
+                "dendrite_area_fraction"
+            ]
+            for offset in (-0.05, 0.0, 0.05)
+        ]
+        baseline = areas[1]
+        self.assertGreater(baseline, 0.0)
+        for area in areas:
+            self.assertLessEqual(abs(area - baseline) / baseline, 0.10)
+
+    def test_nonvalidated_background_methods_are_marked_in_detail(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=10)
+        rolling = analyze_image(image, background_method="rolling_ball")
+        gaussian = analyze_image(image, background_method="gaussian")
+
+        self.assertTrue(rolling.quality_detail["background_method_validated"])
+        self.assertFalse(gaussian.quality_detail["background_method_validated"])
+
+    def test_neighbourhood_stability_reports_variants_and_flags(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=4, cols=4, spacing=28, radius=10
+        )
+        summary = neighbourhood_stability(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            scale_bar_px=200,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+
+        self.assertEqual(len(summary["runs"]), 11)
+        self.assertEqual(summary["baseline_variant"], "baseline")
+        self.assertTrue(summary["metrics"]["area_fraction"]["within_tolerance"])
+        self.assertTrue(summary["metrics"]["feature_count"]["within_tolerance"])
+        self.assertEqual(summary["unstable_variants"], [])
+        self.assertTrue(summary["flag_stability"]["merged_saturated"]["stable"])
+        self.assertEqual(
+            summary["runs"][0]["quality_flags"], []
+        )
 
 
 if __name__ == "__main__":

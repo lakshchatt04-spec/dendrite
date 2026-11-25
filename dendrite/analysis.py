@@ -52,6 +52,34 @@ SUPPRESSED_MORPHOLOGY_DISTRIBUTIONS = (
 )
 PHYSICAL_SUFFIXES = ("_um", "_um2", "_per_um")
 
+QUALITY_FLAG_NAMES = (
+    "merged_saturated",
+    "bar_contamination",
+    "calibration_low_confidence",
+)
+
+# The validated parameter neighbourhood from VALIDATION.md, minus bar_visible
+# (the caller owns bar masking). It is exposed here so stability is measured
+# with the same segmentation code that produces the reported metrics.
+STABILITY_NEIGHBOURHOOD: tuple[tuple[str, dict[str, Any]], ...] = (
+    ("baseline", {}),
+    ("background_none", {"background_method": "none"}),
+    ("background_gaussian", {"background_method": "gaussian"}),
+    ("background_radius_15", {"background_radius_px": 15.0}),
+    ("background_radius_60", {"background_radius_px": 60.0}),
+    ("smoothing_0", {"smoothing_sigma_px": 0.0}),
+    ("smoothing_2", {"smoothing_sigma_px": 2.0}),
+    ("threshold_-0.05", {"threshold_offset": -0.05}),
+    ("threshold_+0.05", {"threshold_offset": 0.05}),
+    ("min_feature_20", {"min_feature_size_px": 20}),
+    ("min_feature_200", {"min_feature_size_px": 200}),
+)
+
+STABILITY_TOLERANCE = {
+    "area_fraction": 0.10,
+    "feature_count": 0.20,
+}
+
 DEFAULTS: dict[str, Any] = {
     "polarity": "bright",
     "background_method": "rolling_ball",
@@ -179,7 +207,7 @@ def assess_quality(
 
 
 def apply_quality_gating(payload: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
-    """Null quality-gated fields on a result dict, in place, for safe publishing.
+    """Return a copy of a result dict with quality-gated fields nulled.
 
     Physical-unit fields are withheld when calibration is not trusted;
     morphology fields named in ``detail['suppressed_fields']`` are withheld on
@@ -187,13 +215,35 @@ def apply_quality_gating(payload: dict[str, Any], detail: dict[str, Any]) -> dic
     """
     gated = copy.deepcopy(payload)
     suppressed = detail.get("suppressed_fields", {})
-    if detail.get("physical_units_withheld"):
+    withhold_physical = bool(detail.get("physical_units_withheld"))
+
+    def null_fields(row: dict[str, Any], names: tuple[str, ...] | list[str]) -> None:
+        for name in names:
+            if name not in row:
+                continue
+            value = row[name]
+            # Keep nested summary schemas stable: branch_width.mean_px etc.
+            row[name] = (
+                {nested: None for nested in value}
+                if isinstance(value, dict)
+                else None
+            )
+
+    if withhold_physical:
         for section in ("metrics", "features", "distributions"):
             container = gated.get(section)
             if isinstance(container, dict):
                 for key in list(container):
+                    value = container[key]
                     if _is_physical_field(key):
                         container[key] = None
+                    elif isinstance(value, dict):
+                        container[key] = {
+                            nested: (
+                                None if _is_physical_field(nested) else nested_value
+                            )
+                            for nested, nested_value in value.items()
+                        }
             elif isinstance(container, list):
                 for item in container:
                     if isinstance(item, dict):
@@ -204,15 +254,11 @@ def apply_quality_gating(payload: dict[str, Any], detail: dict[str, Any]) -> dic
     for section, names in suppressed.items():
         container = gated.get(section)
         if isinstance(container, dict):
-            for name in names:
-                if name in container:
-                    container[name] = None
+            null_fields(container, names)
         elif isinstance(container, list):
             for item in container:
                 if isinstance(item, dict):
-                    for name in names:
-                        if name in item:
-                            item[name] = None
+                    null_fields(item, names)
     return gated
 
 
@@ -748,10 +794,21 @@ def analyze_image(
     )
 
     otsu = otsu_threshold(smoothed)
-    intensity_range = float(np.max(smoothed) - np.min(smoothed))
-    if intensity_range <= 1e-6:
-        intensity_range = 1e-6
-    applied = otsu + float(settings["threshold_offset"]) * intensity_range
+    # Scale the offset by Otsu's own class separation, not by the full intensity
+    # range. A few illumination outliers or speckles otherwise inflate the
+    # range and move the threshold (and area fraction) by >10% for a +/-0.05
+    # offset. Class contrast is the physically relevant threshold scale.
+    foreground = smoothed[smoothed >= otsu]
+    background_values = smoothed[smoothed < otsu]
+    if foreground.size and background_values.size:
+        threshold_scale = max(
+            float(np.mean(foreground) - np.mean(background_values)), 1e-6
+        )
+    else:
+        threshold_scale = max(
+            float(np.max(smoothed) - np.min(smoothed)), 1e-6
+        )
+    applied = otsu + float(settings["threshold_offset"]) * threshold_scale
     mask = smoothed >= applied
 
     if settings["fill_holes"]:
@@ -909,6 +966,14 @@ def analyze_image(
         scale_bar_confidence=str(settings["scale_bar_confidence"]),
         bar_masked=bool(settings["bar_masked"]),
     )
+    quality_detail["threshold_offset_basis"] = "otsu_class_contrast"
+    quality_detail["threshold_scale"] = float(threshold_scale)
+    quality_detail["background_method"] = settings["background_method"]
+    # Only rolling-ball correction is inside the validated preset; the other
+    # methods stay available as diagnostics because they move topology.
+    quality_detail["background_method_validated"] = bool(
+        settings["background_method"] == "rolling_ball"
+    )
     calibration_supplied = (
         settings["scale_bar_confidence"] != "none"
         or settings["scale_bar_px"] > 0
@@ -934,3 +999,75 @@ def analyze_image(
         calibration_uncertainty_pct=calibration_uncertainty_pct,
         quality_detail=quality_detail,
     )
+
+
+def neighbourhood_stability(
+    image: str | os.PathLike[str] | bytes | bytearray | Image.Image | np.ndarray,
+    **base_settings: Any,
+) -> dict[str, Any]:
+    """Run the declared parameter neighbourhood and summarise its stability.
+
+    This is deliberately a separate, opt-in call: it re-runs segmentation once
+    per variant, so it is meant for validation and for an explicit "show me the
+    uncertainty" action, not for every upload.
+    """
+    runs: list[dict[str, Any]] = []
+    for name, overrides in STABILITY_NEIGHBOURHOOD:
+        settings = dict(base_settings)
+        settings.update(overrides)
+        result = analyze_image(image, **settings)
+        runs.append(
+            {
+                "variant": name,
+                "overrides": dict(overrides),
+                "area_fraction": float(result.metrics["dendrite_area_fraction"]),
+                "feature_count": int(result.metrics["feature_count"]),
+                "quality_flags": list(result.quality_flags or []),
+                "calibration_uncertainty_pct": result.calibration_uncertainty_pct,
+            }
+        )
+
+    baseline = runs[0]
+    metrics: dict[str, Any] = {}
+    unstable_variants: set[str] = set()
+    for key, tolerance in STABILITY_TOLERANCE.items():
+        values = np.asarray([run[key] for run in runs], dtype=np.float64)
+        reference = float(values[0])
+        if abs(reference) < 1e-12:
+            changes = np.full(values.shape, np.nan)
+        else:
+            changes = (values - reference) / reference
+        finite_changes = changes[np.isfinite(changes)]
+        max_change = float(np.max(np.abs(finite_changes))) if finite_changes.size else None
+        metrics[key] = {
+            "median": float(np.median(values)),
+            "q1": float(np.percentile(values, 25)),
+            "q3": float(np.percentile(values, 75)),
+            "min": float(np.min(values)),
+            "max": float(np.max(values)),
+            "max_abs_relative_change": max_change,
+            "tolerance": float(tolerance),
+            "within_tolerance": bool(
+                max_change is not None and max_change <= tolerance
+            ),
+        }
+        for run, change in zip(runs[1:], changes[1:]):
+            if np.isfinite(change) and abs(change) > tolerance:
+                unstable_variants.add(run["variant"])
+
+    flag_stability: dict[str, Any] = {}
+    for flag in QUALITY_FLAG_NAMES:
+        flagged = [flag in run["quality_flags"] for run in runs]
+        flag_stability[flag] = {
+            "runs_flagged": int(sum(flagged)),
+            "total_runs": len(runs),
+            "stable": bool(all(flagged) or not any(flagged)),
+        }
+
+    return {
+        "baseline_variant": baseline["variant"],
+        "runs": runs,
+        "metrics": metrics,
+        "flag_stability": flag_stability,
+        "unstable_variants": sorted(unstable_variants),
+    }
