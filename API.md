@@ -19,6 +19,9 @@ Base URL in development: `http://127.0.0.1:8000`.
   the UI polls `GET /api/jobs/{id}` until `status` is `complete` or `error`.
 - Jobs live in memory only. Restarting the server clears them; download reports
   before restarting.
+- Completed results carry quality metadata. The server nulls values that cannot
+  be trusted (see [Quality gates](#quality-gates)); clients must treat `null` as
+  "withheld", never as zero.
 
 ## Endpoints
 
@@ -42,10 +45,20 @@ Base URL in development: `http://127.0.0.1:8000`.
 ### `GET /api/defaults`
 
 ```json
-{"version": 1, "defaults": {"polarity": "bright", "um_per_px": 1.0, "...": "..."}}
+{
+  "version": 1,
+  "defaults": {"polarity": "bright", "um_per_px": 1.0, "...": "..."},
+  "calibration": {
+    "scale_bar_px": null,
+    "scale_bar_confidence": "none",
+    "bar_masked": false
+  }
+}
 ```
 
 The UI owns the labels, help text, and control types; the server owns the values.
+`um_per_px` has no trustworthy default: physical units are withheld until a
+high-confidence scale bar is supplied.
 
 ### `POST /api/analyze`
 
@@ -56,11 +69,26 @@ The UI owns the labels, help text, and control types; the server owns the values
 | `image` | file | yes | PNG/JPEG/TIFF/BMP. Max 30 MB by default. |
 | `settings` | JSON text | no | Object whose keys are a subset of `/api/defaults`. Omitted keys use defaults. |
 | `source_name` | text | no | Used for the report filename. Defaults to `image`. |
+| `scale_bar_px` | text (number) | no | Measured scale-bar length in pixels. |
+| `scale_bar_confidence` | text | no | `high`, `low`, or `none` (case-insensitive). |
+| `bar_masked` | text (boolean) | no | `true`/`false`, also `1`/`0` or `yes`/`no`. |
+
+The three calibration parts may also appear as keys in the JSON `settings`
+object; dedicated form parts win when both are present. Invalid calibration
+values return `400 invalid_calibration`.
 
 Example settings part:
 
 ```json
 {"polarity": "dark", "background_method": "gaussian", "um_per_px": 0.65}
+```
+
+Example calibration parts (send as separate multipart text fields):
+
+```text
+scale_bar_px=275
+scale_bar_confidence=high
+bar_masked=true
 ```
 
 Response `202`:
@@ -116,7 +144,10 @@ Complete:
     "distributions": {"branch_width_px": [6.0, "..."]},
     "settings": {"polarity": "bright", "...": "..."},
     "otsu_threshold": 0.31,
-    "applied_threshold": 0.31
+    "applied_threshold": 0.31,
+    "quality_flags": ["bar_contamination"],
+    "calibration_uncertainty_pct": 0.36,
+    "quality_detail": {"...": "..."}
   },
   "artifacts": {
     "overlay.png": "/api/jobs/9f2c.../artifacts/overlay.png",
@@ -126,6 +157,8 @@ Complete:
     "features.csv": "/api/jobs/9f2c.../artifacts/features.csv",
     "distributions.csv": "/api/jobs/9f2c.../artifacts/distributions.csv",
     "settings.json": "/api/jobs/9f2c.../artifacts/settings.json",
+    "quality.json": "/api/jobs/9f2c.../artifacts/quality.json",
+    "README.txt": "/api/jobs/9f2c.../artifacts/README.txt",
     "plots/area_fraction.png": "/api/jobs/9f2c.../artifacts/plots/area_fraction.png",
     "...": "..."
   },
@@ -143,12 +176,35 @@ Returns `application/zip` with
 `Content-Disposition: attachment; filename="<source>_dendrite_report.zip"`.
 Before completion this returns `409`.
 
+## Quality gates
+
+`result.quality_flags` is a list of strings. Clients should render every flag
+they recognise and ignore unknown flags; the list may grow. `quality_detail` is
+an opaque diagnostic object for tooltips/logs, not a stable field contract.
+`calibration_uncertainty_pct` is the relative edge-reading uncertainty of the
+scale bar, `100 / scale_bar_px` (capped at 100%), or `null` when no bar length
+was supplied.
+
+| Flag | Meaning | Effect on published values |
+| --- | --- | --- |
+| `merged_saturated` | Area fraction > 0.9 or ≤ 3 features; branches have merged. | `branch_width`, `matrix_gap_width`, `nearest_core_spacing`, `voronoi_core_spacing`, `density_pdas_px`, `density_pdas_um` are nulled in `metrics`, along with matching `features` fields and `distributions` arrays. Report plots show a withheld notice. |
+| `bar_contamination` | A detected scale bar was not masked. | Advisory only; measurements may be biased. |
+| `calibration_low_confidence` | Calibration is missing, `low`/`none`, or the bar is shorter than 50 px. | Every physical-unit value (`*_um`, `*_um2`, `*_per_um`) in `metrics` and `features` is nulled. Pixel values and dimensionless fractions remain. |
+
+If no high-confidence scale bar is supplied, physical units are withheld even
+when no flag is present. Flags emitted by the analysis core are authoritative;
+if the installed core does not emit them, the server derives them from the
+calibration inputs and the result metrics using the rules above. The same
+resolution is used for the API result and every file in the report ZIP, so a
+`null` in the API matches a blank cell or withheld plot in the report.
+
 ## Error codes
 
 | HTTP | Code | When |
 | --- | --- | --- |
 | 400 | `invalid_request` | Missing/invalid multipart parts. |
 | 400 | `invalid_settings` | Unknown setting or out-of-range value. |
+| 400 | `invalid_calibration` | Bad scale-bar length, confidence, or mask flag. |
 | 400 | `invalid_image` | Upload is missing or not a decodable image. |
 | 404 | `not_found` | Unknown job, artifact, or static path. |
 | 405 | `method_not_allowed` | Wrong method for a known path. |
