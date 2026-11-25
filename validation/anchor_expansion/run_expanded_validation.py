@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import csv
 import importlib.util
+import inspect
 import json
 import math
 import re
@@ -260,7 +261,14 @@ def flatten_metrics(result: Any) -> dict[str, float | int | None]:
 
 
 def supported_settings() -> set[str]:
-    return set(analysis.DEFAULTS)
+    """Settings accepted today, whether declared in DEFAULTS or as parameters."""
+    declared = set(analysis.DEFAULTS)
+    parameters = inspect.signature(analysis.analyze_image).parameters
+    return declared | {
+        name
+        for name in parameters
+        if parameters[name].kind is not inspect.Parameter.VAR_KEYWORD
+    }
 
 
 def analyze_task(task: dict[str, Any], supported: set[str]) -> dict[str, Any]:
