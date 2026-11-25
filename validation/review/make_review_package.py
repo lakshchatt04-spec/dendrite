@@ -195,7 +195,8 @@ def main() -> None:
 
     template = build_annotation_template(manifest, baselines)
     sheets = build_contact_sheets(manifest, baselines)
-    print(f"wrote {template} ({len(manifest)} template rows)")
+    template_rows = sum(1 for _ in template.open(encoding="utf-8")) - 1
+    print(f"wrote {template} ({template_rows} template rows)")
     for sheet in sheets:
         print(f"wrote {sheet}")
 

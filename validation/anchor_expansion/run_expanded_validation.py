@@ -31,6 +31,7 @@ import json
 import math
 import re
 import statistics
+import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -268,6 +269,25 @@ def supported_settings() -> set[str]:
         name
         for name in parameters
         if parameters[name].kind is not inspect.Parameter.VAR_KEYWORD
+    }
+
+
+def analysis_provenance() -> dict[str, str]:
+    """Record which analysis core produced the run, including uncommitted work."""
+    try:
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain", "dendrite/analysis.py"],
+            cwd=ROOT,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return {"commit": "unknown", "working_tree": "unknown"}
+    return {
+        "commit": commit,
+        "working_tree": "dirty" if status else "clean",
     }
 
 
@@ -520,6 +540,7 @@ def main() -> None:
             "note": "Al-Si / Al-Si-Na have metadata but no locally available images in the archive.",
         },
         "analysis": {
+            "provenance": analysis_provenance(),
             "preset": "rolling_ball / sigma 1 / Otsu offset 0 / min feature 50 px",
             "anchor_variants": [name for name, _ in ANCHOR_VARIANTS],
             "cross_alloy_variants": [name for name, _ in CROSS_VARIANTS],
