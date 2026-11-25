@@ -3,9 +3,9 @@
 This document fixes the v1 scope and the provisional numerical tolerances used
 to judge the measurement pipeline. It is intentionally separate from
 [VALIDATION.md](VALIDATION.md), which records what was actually observed on
-real micrographs. Tolerances here are **provisional** until the target alloy and
-primary reported quantity are confirmed and pixel-labelled images are available
-for a sign-off test.
+real micrographs. The target alloy and primary quantity are fixed below; the
+tolerances remain **provisional** until pixel-labelled images are available for
+a sign-off test.
 
 ## Scope decision: measurement-only v1
 
@@ -31,6 +31,50 @@ Reasons, from the real-image validation:
 Consequence for users: a nonzero dendrite-area measurement means "the selected
 regions look like dendrites under these settings", not "this is a dendritic
 alloy". The report must keep that distinction visible.
+
+## Target alloy and primary quantity
+
+The anchor for acceptance is **hypoeutectic Al–Cu (Al 75 / Cu 25 wt%),
+reflected-light optical micrographs** from the primary dataset
+([10.17632/nyb6mycvfd.1](https://doi.org/10.17632/nyb6mycvfd.1), micrograph IDs
+1 and 3; ID 2 is SEM of the same composition and serves as the modality check).
+
+Why this anchor:
+
+- It is the best-replicated system in the curated set: IDs 1–5 provide matched
+  dendritic/non-dendritic pairs at the same compositions, in both optical and
+  SEM imaging. Calibration spans 15–80 µm bars (0.055–0.29 µm/px) for IDs 1–4.
+- Al–Cu is a classical dendrite-arm-spacing system, and the ~10% expert-scatter
+  result from Gawert & Bähr (Al–Si optical micrographs) transfers as the same
+  measurement task on the same imaging modality.
+- It avoids the two misleading shortcuts in this archive: Fe–C–X is numerous
+  (319 images) but mostly non-dendritic steel/cast-iron morphologies, and Al–Si
+  has only two images here, too few to validate against.
+
+The **primary reported quantity is `dendrite_area_fraction`** (µm² and px² are
+reported alongside it). It is the most direct output of segmentation, the
+quantity the 10% metallography tolerance is defined for, and it does not depend
+on skeleton or core-detection choices.
+
+`nearest_core_spacing` and `density_pdas` are **secondary** morphology outputs.
+They are PDAS-like estimates, not secondary dendrite arm spacing (SDAS); v1 must
+not label them SDAS until an SDAS measurement is implemented and validated.
+Branch width, matrix gap width, and feature count remain diagnostic and are
+subject to the quality gates below.
+
+Other datasets have defined roles, not equal weight:
+
+| Material / set | Role |
+|---|---|
+| Al–Cu optical and SEM (IDs 1–5) | Primary measurement anchor and modality check. |
+| Al–Zn XCT `HandSeg` ([10.18126/cxf3-hrum](https://doi.org/10.18126/cxf3-hrum)) | Pixel-mask sign-off for Dice/IoU, boundary error, and area-fraction error only; contrast differs from optical imaging. |
+| Al–Si | Transfer check for the 10% spacing tolerance; too few images here for an anchor. |
+| Bi–Cd, Cu–Sn, Cu–Ni | Cross-alloy robustness of the same settings. |
+| Fe–C–X | Negative controls, not an anchor. |
+
+One Al–Cu field is a known stress case: ID 5 has a 400 µm bar (1.45 µm/px),
+area fraction 0.977 and only 3 features. It must be flagged as merged/saturated
+and withheld from headline summaries, not averaged into the anchor statistic.
 
 ## Literature evidence for tolerances
 
@@ -83,9 +127,9 @@ The acceptance table can be signed off only when:
 1. A small MDF/XCT `HandSeg` slice/mask subset (DOI
    [10.18126/cxf3-hrum](https://doi.org/10.18126/cxf3-hrum)) is available for
    Dice/IoU, boundary error, and area-fraction error.
-2. The target alloy and the primary reported quantity are confirmed, so the
-   10% tolerances can be applied to a declared measurand rather than to a
-   mixed set of micrographs.
+2. The 10% area-fraction tolerance is evaluated on the declared anchor set
+   (Al–Cu, IDs 1–5), with merged fields such as ID 5 gated rather than averaged
+   into the headline statistic, and spacing kept as a secondary result.
 3. Quality flags and per-image uncertainty are emitted by the API and report,
    not just by the validation script.
 4. The merged/saturated and background-method failure modes are either fixed
