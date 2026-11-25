@@ -118,9 +118,13 @@ def _distributions_csv(result: AnalysisResult) -> bytes:
 
 def _figure_png(figure: plt.Figure) -> bytes:
     buffer = io.BytesIO()
-    figure.savefig(buffer, format="png", dpi=150, bbox_inches="tight")
-    plt.close(figure)
-    return buffer.getvalue()
+    try:
+        figure.tight_layout()
+        figure.savefig(buffer, format="png", dpi=150)
+        return buffer.getvalue()
+    finally:
+        # Always release matplotlib's figure registry, even on a failed save.
+        plt.close(figure)
 
 
 def _histogram(
@@ -224,7 +228,7 @@ def build_report_zip(result: AnalysisResult, source_name: str = "image") -> byte
     files = build_report_files(result)
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-        for name, content in files.items():
+        for name, content in sorted(files.items()):
             archive.writestr(name, content)
     return buffer.getvalue()
 
