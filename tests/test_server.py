@@ -127,7 +127,9 @@ class CalibrationContractTests(unittest.TestCase):
         gated = apply_quality_gates(payload, view)
         self.assertIsNone(gated["metrics"]["image_area_um2"])
         self.assertEqual(gated["metrics"]["image_area_px2"], 400.0)
-        self.assertIsNone(gated["metrics"]["branch_width"])
+        self.assertTrue(
+            all(value is None for value in gated["metrics"]["branch_width"].values())
+        )
         self.assertEqual(gated["quality_flags"], view.flags)
         self.assertEqual(gated["calibration_uncertainty_pct"], 1.0)
 

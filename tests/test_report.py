@@ -9,6 +9,7 @@ from zipfile import ZipFile
 import numpy as np
 
 from dendrite.analysis import analyze_image
+from dendrite.calibration import quality_view
 from dendrite.report import build_report_files, build_report_zip, safe_report_name
 from dendrite.sample import synthetic_dendrite_image
 
@@ -77,6 +78,110 @@ class ReportTests(unittest.TestCase):
 
         self.assertEqual(files["overlay.png"][:8], PNG_MAGIC)
         self.assertEqual(files["plots/core_spacing.png"][:8], PNG_MAGIC)
+
+    def test_merged_field_gates_morphology_in_report(self) -> None:
+        image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
+        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        result.quality_flags = ["merged_saturated"]
+        result.quality_detail = {"source": "test"}
+        result.calibration_uncertainty_pct = 1.0
+
+        files = build_report_files(
+            result,
+            calibration={
+                "um_per_px": 0.5,
+                "scale_bar_px": 100,
+                "scale_bar_confidence": "high",
+                "bar_masked": True,
+            },
+        )
+        summary = dict(
+            (row[0], row[1] if len(row) > 1 else "")
+            for row in csv.reader(io.StringIO(files["summary.csv"].decode()))
+        )
+        for key in (
+            "branch_width.mean_px",
+            "matrix_gap_width.mean_um",
+            "nearest_core_spacing.mean_px",
+            "voronoi_core_spacing.mean_px",
+        ):
+            self.assertEqual(summary[key], "", key)
+        self.assertNotEqual(summary["dendrite_area_fraction"], "")
+        self.assertNotEqual(summary["dendrite_area_um2"], "")
+
+        features = list(csv.DictReader(io.StringIO(files["features.csv"].decode())))
+        self.assertTrue(features)
+        self.assertEqual(features[0]["branch_width_px"], "")
+        self.assertEqual(features[0]["branch_width_um"], "")
+        self.assertNotEqual(features[0]["area_um2"], "")
+
+        distributions = list(csv.DictReader(io.StringIO(files["distributions.csv"].decode())))
+        branch_rows = [row for row in distributions if row["metric"] == "branch_width_px"]
+        self.assertTrue(branch_rows)
+        self.assertTrue(all(row["value_px"] == "" for row in branch_rows))
+
+        quality = json.loads(files["quality.json"].decode())
+        self.assertEqual(quality["quality_flags"], ["merged_saturated"])
+        self.assertTrue(quality["gating"]["suppress_morphology"])
+        self.assertFalse(quality["gating"]["withhold_physical_units"])
+        for name in ("branch_width.png", "matrix_gap_width.png", "core_spacing.png"):
+            self.assertEqual(files[f"plots/{name}"][:8], PNG_MAGIC)
+
+    def test_low_confidence_calibration_withholds_physical_units(self) -> None:
+        image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
+        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        files = build_report_files(
+            result,
+            calibration={
+                "um_per_px": 0.5,
+                "scale_bar_px": 100,
+                "scale_bar_confidence": "low",
+                "bar_masked": False,
+            },
+        )
+        quality = json.loads(files["quality.json"].decode())
+        self.assertIn("calibration_low_confidence", quality["quality_flags"])
+        self.assertIn("bar_contamination", quality["quality_flags"])
+        self.assertEqual(quality["calibration_uncertainty_pct"], 1.0)
+        self.assertTrue(quality["gating"]["withhold_physical_units"])
+
+        summary = dict(
+            (row[0], row[1] if len(row) > 1 else "")
+            for row in csv.reader(io.StringIO(files["summary.csv"].decode()))
+        )
+        self.assertEqual(summary["image_area_um2"], "")
+        self.assertNotEqual(summary["image_area_px2"], "")
+        self.assertNotEqual(summary["dendrite_area_fraction"], "")
+
+        features = list(csv.DictReader(io.StringIO(files["features.csv"].decode())))
+        self.assertTrue(features)
+        self.assertEqual(features[0]["area_um2"], "")
+        self.assertNotEqual(features[0]["area_px2"], "")
+        self.assertNotEqual(features[0]["area_px2"], "")
+
+        distributions = list(csv.DictReader(io.StringIO(files["distributions.csv"].decode())))
+        self.assertTrue(distributions)
+        self.assertTrue(all(row["value_um"] == "" for row in distributions))
+        self.assertTrue(any(row["value_px"] != "" for row in distributions))
+
+    def test_explicit_quality_view_is_honored(self) -> None:
+        image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
+        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        view = quality_view(
+            result,
+            {
+                "um_per_px": 0.5,
+                "scale_bar_px": 100,
+                "scale_bar_confidence": "high",
+                "bar_masked": True,
+            },
+        )
+        self.assertFalse(view.withhold_physical)
+        self.assertEqual(view.uncertainty_pct, 1.0)
+        files = build_report_files(result, quality=view)
+        quality = json.loads(files["quality.json"].decode())
+        self.assertEqual(quality["quality_flags"], [])
+        self.assertFalse(quality["gating"]["withhold_physical_units"])
 
     def test_safe_report_name_sanitizes_input(self) -> None:
         self.assertEqual(safe_report_name("My Alloy 42!.tif"), "My_Alloy_42")

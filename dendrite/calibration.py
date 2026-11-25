@@ -321,7 +321,12 @@ def gated_metrics(metrics: Mapping[str, Any], view: QualityView) -> dict[str, An
     gated: dict[str, Any] = {}
     for key, value in metrics.items():
         if view.suppress_morphology and key in MORPHOLOGY_METRIC_KEYS:
-            gated[key] = None
+            # Keep the nested schema stable: consumers still see
+            # branch_width.mean_px etc., but every value is nulled.
+            if isinstance(value, Mapping):
+                gated[key] = {nested_key: None for nested_key in value}
+            else:
+                gated[key] = None
         elif isinstance(value, Mapping):
             gated[key] = {
                 nested_key: (
