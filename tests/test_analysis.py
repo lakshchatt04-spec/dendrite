@@ -4,7 +4,9 @@ import unittest
 
 import numpy as np
 
-from dendrite.analysis import analyze_image
+import json
+
+from dendrite.analysis import analyze_image, validate_settings
 from dendrite.sample import (
     synthetic_band_sample,
     synthetic_core_array,
@@ -166,6 +168,174 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(result.metrics["matrix_area_fraction"], 1.0)
         self.assertEqual(result.distributions["nearest_core_spacing_px"], [])
         self.assertIsNone(result.metrics["density_pdas_px"])
+
+
+class QualityFlagTests(unittest.TestCase):
+    def _saturated_image(self) -> np.ndarray:
+        image = np.full((96, 96), 0.9, dtype=np.float32)
+        image[40:48, 40:48] = 0.1
+        return image
+
+    def test_missing_calibration_defers_flags_and_withholds_physical_units(self) -> None:
+        result = analyze_image(
+            self._saturated_image(), background_method="none", min_feature_size_px=1
+        )
+
+        # No calibration inputs: the presentation layer derives flags from its
+        # own calibration view. The core still records the gating requirements.
+        self.assertIsNone(result.quality_flags)
+        self.assertIsNone(result.calibration_uncertainty_pct)
+        self.assertTrue(result.quality_detail["physical_units_withheld"])
+        self.assertEqual(result.quality_detail["scale_bar_confidence"], "none")
+        self.assertIsNone(result.gated_dict()["metrics"]["dendrite_area_um2"])
+
+    def test_high_confidence_bar_has_calibration_uncertainty(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=6)
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            um_per_px=0.2,
+            scale_bar_px=250,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+
+        self.assertNotIn("merged_saturated", result.quality_flags)
+        self.assertNotIn("bar_contamination", result.quality_flags)
+        self.assertNotIn("calibration_low_confidence", result.quality_flags)
+        self.assertAlmostEqual(result.calibration_uncertainty_pct, 0.4)
+        self.assertTrue(result.quality_detail["calibration_meets_2pct"])
+        self.assertFalse(result.quality_detail["physical_units_withheld"])
+        self.assertAlmostEqual(result.metrics["dendrite_area_um2"], 0.04 * result.metrics["dendrite_area_px2"])
+
+    def test_visible_unmasked_bar_is_flagged(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=6)
+        common = {
+            "background_method": "none",
+            "min_feature_size_px": 20,
+            "scale_bar_px": 120,
+        }
+        clean = analyze_image(
+            image,
+            **common,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+        contaminated = analyze_image(
+            image,
+            **common,
+            scale_bar_confidence="low",
+            bar_masked=False,
+        )
+
+        self.assertEqual(clean.quality_flags, [])
+        self.assertEqual(
+            contaminated.quality_flags,
+            ["bar_contamination", "calibration_low_confidence"],
+        )
+        # The relative edge-reading uncertainty is still quantitative, but the
+        # low-confidence flag withholds the physical values it qualifies.
+        self.assertAlmostEqual(contaminated.calibration_uncertainty_pct, 100.0 / 120.0)
+        self.assertFalse(contaminated.quality_detail["calibration_meets_2pct"])
+
+    def test_high_confidence_unmasked_bar_only_flags_bar(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=6)
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            scale_bar_px=120,
+            scale_bar_confidence="high",
+            bar_masked=False,
+        )
+
+        self.assertEqual(result.quality_flags, ["bar_contamination"])
+        self.assertAlmostEqual(result.calibration_uncertainty_pct, 100.0 / 120.0)
+
+    def test_short_bar_is_low_confidence_even_when_marked_high(self) -> None:
+        image, _, _ = synthetic_core_array(shape=(128, 128), rows=3, cols=3, radius=6)
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            scale_bar_px=40,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+
+        self.assertEqual(result.quality_flags, ["calibration_low_confidence"])
+        self.assertAlmostEqual(result.calibration_uncertainty_pct, 2.5)
+        self.assertFalse(result.quality_detail["calibration_meets_2pct"])
+
+    def test_saturated_field_nulls_morphology_and_physical_fields(self) -> None:
+        image = self._saturated_image()
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=1,
+            um_per_px=0.5,
+            scale_bar_px=200,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+
+        self.assertIn("merged_saturated", result.quality_flags)
+        self.assertGreater(result.metrics["dendrite_area_fraction"], 0.9)
+        payload = result.gated_dict()
+        for key in (
+            "branch_width",
+            "matrix_gap_width",
+            "nearest_core_spacing",
+            "voronoi_core_spacing",
+            "density_pdas_px",
+            "density_pdas_um",
+        ):
+            self.assertIsNone(payload["metrics"][key])
+        self.assertEqual(payload["metrics"]["dendrite_area_fraction"], result.metrics["dendrite_area_fraction"])
+        self.assertEqual(payload["metrics"]["dendrite_pixels"], result.metrics["dendrite_pixels"])
+        for feature in payload["features"]:
+            self.assertIsNone(feature["branch_width_px"])
+            self.assertIsNone(feature["branch_width_um"])
+        for values in payload["distributions"].values():
+            self.assertIsNone(values)
+
+    def test_low_feature_count_also_flags_merged_field(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=1, cols=2, spacing=64, radius=6
+        )
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            scale_bar_px=120,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+
+        self.assertEqual(result.metrics["feature_count"], 2)
+        self.assertIn("merged_saturated", result.quality_flags)
+        self.assertTrue(result.quality_detail["merged_criteria"]["feature_count_at_or_below"])
+
+    def test_quality_fields_are_json_serializable(self) -> None:
+        result = analyze_image(
+            self._saturated_image(), background_method="none", min_feature_size_px=1
+        )
+        json.dumps(result.to_dict(), allow_nan=False)
+        json.dumps(result.gated_dict(), allow_nan=False)
+
+    def test_quality_settings_are_validated(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_settings({"scale_bar_confidence": "medium"})
+        with self.assertRaises(ValueError):
+            validate_settings({"bar_masked": "yes"})
+        with self.assertRaises(ValueError):
+            validate_settings({"scale_bar_px": -1})
+        settings = validate_settings(
+            {"scale_bar_px": 275, "scale_bar_confidence": "high", "bar_masked": True}
+        )
+        self.assertEqual(settings["scale_bar_px"], 275.0)
+        self.assertIs(settings["bar_masked"], True)
 
 
 if __name__ == "__main__":

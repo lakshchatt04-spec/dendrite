@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import io
 import math
 import os
@@ -22,6 +23,34 @@ MAX_SEPARATION_PX = 64
 MAX_GAP_PEAK_RADIUS_PX = 64
 MAX_MIN_FEATURE_SIZE_PX = MAX_IMAGE_PIXELS
 MAX_UM_PER_PX = 1_000_000.0
+MAX_SCALE_BAR_PX = 1_000_000.0
+
+# Quality gates. A field is merged/saturated when its segmented area fraction
+# is above the threshold or it has at most three components: in that regime
+# branch width, matrix gap, and spacing are artifacts of the merged mask.
+MERGED_AREA_FRACTION_THRESHOLD = 0.9
+MERGED_FEATURE_COUNT_THRESHOLD = 3
+# A +/- 1 px edge reading on a bar of L px gives ~100/L % calibration error;
+# a 50 px bar is therefore the shortest one meeting the 2% tolerance.
+MIN_CALIBRATION_BAR_PX = 50.0
+CALIBRATION_EDGE_ERROR_PX = 1.0
+
+SUPPRESSED_MORPHOLOGY_METRICS = (
+    "branch_width",
+    "matrix_gap_width",
+    "nearest_core_spacing",
+    "voronoi_core_spacing",
+    "density_pdas_px",
+    "density_pdas_um",
+)
+SUPPRESSED_MORPHOLOGY_FEATURES = ("branch_width_px", "branch_width_um")
+SUPPRESSED_MORPHOLOGY_DISTRIBUTIONS = (
+    "branch_width_px",
+    "matrix_gap_width_px",
+    "nearest_core_spacing_px",
+    "voronoi_core_spacing_px",
+)
+PHYSICAL_SUFFIXES = ("_um", "_um2", "_per_um")
 
 DEFAULTS: dict[str, Any] = {
     "polarity": "bright",
@@ -34,6 +63,9 @@ DEFAULTS: dict[str, Any] = {
     "separation_px": 0,
     "connectivity": 2,
     "um_per_px": 1.0,
+    "scale_bar_px": 0.0,
+    "scale_bar_confidence": "none",
+    "bar_masked": False,
     "voronoi_dcrit": 0.12,
     "gap_peak_radius_px": 3,
 }
@@ -64,6 +96,126 @@ def _bounded_int(value: Any, name: str, low: int, high: int) -> int:
     return int(number)
 
 
+def _is_physical_field(name: str) -> bool:
+    """Return True for metric/field names that depend on um_per_px."""
+    return name.endswith(PHYSICAL_SUFFIXES)
+
+
+def assess_quality(
+    *,
+    area_fraction: float,
+    feature_count: int,
+    scale_bar_px: float,
+    scale_bar_confidence: str,
+    bar_masked: bool,
+) -> tuple[list[str], float | None, dict[str, Any]]:
+    """Compute the shared quality flags, calibration uncertainty, and detail.
+
+    ``quality_flags`` is deliberately limited to the three contract flags so
+    that API and report consumers can switch on a stable vocabulary. Anything
+    more nuanced lives in ``quality_detail``.
+    """
+    flags: list[str] = []
+    detail: dict[str, Any] = {
+        "area_fraction": float(area_fraction),
+        "feature_count": int(feature_count),
+        "merged_thresholds": {
+            "area_fraction_above": MERGED_AREA_FRACTION_THRESHOLD,
+            "feature_count_at_or_below": MERGED_FEATURE_COUNT_THRESHOLD,
+        },
+        "scale_bar_px": float(scale_bar_px) if scale_bar_px > 0 else None,
+        "scale_bar_confidence": str(scale_bar_confidence),
+        "bar_masked": bool(bar_masked),
+        "suppressed_metrics": [],
+        "suppressed_fields": {
+            "metrics": [],
+            "features": [],
+            "distributions": [],
+        },
+        "physical_units_withheld": False,
+    }
+
+    areas_above = area_fraction > MERGED_AREA_FRACTION_THRESHOLD
+    features_at_or_below = feature_count <= MERGED_FEATURE_COUNT_THRESHOLD
+    detail["merged_criteria"] = {
+        "area_fraction_above": bool(areas_above),
+        "feature_count_at_or_below": bool(features_at_or_below),
+    }
+    if areas_above or features_at_or_below:
+        flags.append("merged_saturated")
+        detail["suppressed_metrics"] = list(SUPPRESSED_MORPHOLOGY_METRICS)
+        detail["suppressed_fields"]["metrics"] = list(SUPPRESSED_MORPHOLOGY_METRICS)
+        detail["suppressed_fields"]["features"] = list(SUPPRESSED_MORPHOLOGY_FEATURES)
+        detail["suppressed_fields"]["distributions"] = list(
+            SUPPRESSED_MORPHOLOGY_DISTRIBUTIONS
+        )
+
+    bar_visible = scale_bar_confidence != "none"
+    detail["bar_visible"] = bool(bar_visible)
+    if bar_visible and not bar_masked:
+        flags.append("bar_contamination")
+
+    bar_length_known = scale_bar_px > 0
+    uncertainty: float | None = None
+    if bar_length_known:
+        uncertainty = min(
+            100.0, 100.0 * CALIBRATION_EDGE_ERROR_PX / float(scale_bar_px)
+        )
+    detail["calibration_uncertainty_basis"] = (
+        "+/-1 px edge reading / scale_bar_px" if uncertainty is not None else None
+    )
+    detail["bar_length_meets_50px"] = bool(scale_bar_px >= MIN_CALIBRATION_BAR_PX)
+    calibration_trusted = (
+        scale_bar_confidence == "high" and detail["bar_length_meets_50px"]
+    )
+    detail["calibration_meets_2pct"] = bool(
+        calibration_trusted and uncertainty is not None and uncertainty <= 2.0
+    )
+    if not calibration_trusted:
+        flags.append("calibration_low_confidence")
+        detail["physical_units_withheld"] = True
+
+    return flags, uncertainty, detail
+
+
+def apply_quality_gating(payload: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
+    """Null quality-gated fields on a result dict, in place, for safe publishing.
+
+    Physical-unit fields are withheld when calibration is not trusted;
+    morphology fields named in ``detail['suppressed_fields']`` are withheld on
+    merged/saturated fields. Pixel-unit values stay available for QA.
+    """
+    gated = copy.deepcopy(payload)
+    suppressed = detail.get("suppressed_fields", {})
+    if detail.get("physical_units_withheld"):
+        for section in ("metrics", "features", "distributions"):
+            container = gated.get(section)
+            if isinstance(container, dict):
+                for key in list(container):
+                    if _is_physical_field(key):
+                        container[key] = None
+            elif isinstance(container, list):
+                for item in container:
+                    if isinstance(item, dict):
+                        for key in list(item):
+                            if _is_physical_field(key):
+                                item[key] = None
+
+    for section, names in suppressed.items():
+        container = gated.get(section)
+        if isinstance(container, dict):
+            for name in names:
+                if name in container:
+                    container[name] = None
+        elif isinstance(container, list):
+            for item in container:
+                if isinstance(item, dict):
+                    for name in names:
+                        if name in item:
+                            item[name] = None
+    return gated
+
+
 @dataclass
 class AnalysisResult:
     """Structured output of one dendrite image analysis."""
@@ -80,9 +232,14 @@ class AnalysisResult:
     overlay: np.ndarray
     otsu_threshold: float
     applied_threshold: float
+    # None means no calibration metadata was supplied to the core; presentation
+    # layers then derive the flags from their own calibration inputs.
+    quality_flags: list[str] | None
+    calibration_uncertainty_pct: float | None
+    quality_detail: dict[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the JSON-serializable part of the result."""
+        """Return the JSON-serializable part of the result, including QA fields."""
         return {
             "metrics": self.metrics,
             "features": self.features,
@@ -90,7 +247,16 @@ class AnalysisResult:
             "settings": self.settings,
             "otsu_threshold": self.otsu_threshold,
             "applied_threshold": self.applied_threshold,
+            "quality_flags": (
+                None if self.quality_flags is None else list(self.quality_flags)
+            ),
+            "calibration_uncertainty_pct": self.calibration_uncertainty_pct,
+            "quality_detail": self.quality_detail,
         }
+
+    def gated_dict(self) -> dict[str, Any]:
+        """Return the serializable result with quality-gated fields nulled."""
+        return apply_quality_gating(self.to_dict(), self.quality_detail)
 
 
 def load_image(
@@ -500,8 +666,11 @@ def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
         raise ValueError("polarity must be 'bright' or 'dark'")
     if settings["background_method"] not in {"none", "gaussian", "rolling_ball"}:
         raise ValueError("background_method must be 'none', 'gaussian', or 'rolling_ball'")
-    if not isinstance(settings["fill_holes"], bool):
-        raise ValueError("fill_holes must be a boolean")
+    if settings["scale_bar_confidence"] not in {"high", "low", "none"}:
+        raise ValueError("scale_bar_confidence must be 'high', 'low', or 'none'")
+    for boolean_setting in ("fill_holes", "bar_masked"):
+        if not isinstance(settings[boolean_setting], bool):
+            raise ValueError(f"{boolean_setting} must be a boolean")
 
     # Coerce once here so every downstream consumer sees plain, bounded,
     # finite Python numbers instead of re-parsing attacker-controlled values.
@@ -532,6 +701,10 @@ def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
     settings["connectivity"] = _bounded_int(settings["connectivity"], "connectivity", 1, 2)
     settings["um_per_px"] = _bounded_float(
         settings["um_per_px"], "um_per_px", 1e-9, MAX_UM_PER_PX
+    )
+    # Zero means "not supplied": a bar length is required to trust calibration.
+    settings["scale_bar_px"] = _bounded_float(
+        settings["scale_bar_px"], "scale_bar_px", 0.0, MAX_SCALE_BAR_PX
     )
     settings["voronoi_dcrit"] = _bounded_float(
         settings["voronoi_dcrit"], "voronoi_dcrit", 0.0, 1.0
@@ -729,6 +902,21 @@ def analyze_image(
         "voronoi_core_spacing_px": voronoi_px,
     }
 
+    quality_flags, calibration_uncertainty_pct, quality_detail = assess_quality(
+        area_fraction=metrics["dendrite_area_fraction"],
+        feature_count=feature_count,
+        scale_bar_px=float(settings["scale_bar_px"]),
+        scale_bar_confidence=str(settings["scale_bar_confidence"]),
+        bar_masked=bool(settings["bar_masked"]),
+    )
+    calibration_supplied = (
+        settings["scale_bar_confidence"] != "none"
+        or settings["scale_bar_px"] > 0
+        or settings["bar_masked"]
+    )
+    if not calibration_supplied:
+        quality_flags = None
+
     return AnalysisResult(
         metrics=metrics,
         features=features,
@@ -742,4 +930,7 @@ def analyze_image(
         overlay=render_overlay(gray, mask, skeleton, core_array),
         otsu_threshold=float(otsu),
         applied_threshold=float(applied),
+        quality_flags=quality_flags,
+        calibration_uncertainty_pct=calibration_uncertainty_pct,
+        quality_detail=quality_detail,
     )
