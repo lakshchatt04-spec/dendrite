@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import inspect
 import io
 import json
-import math
 import mimetypes
 import threading
 import traceback
 import uuid
+from collections.abc import Mapping
 from functools import lru_cache
 from datetime import datetime, timezone
 from email import policy
@@ -20,6 +21,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from PIL import Image
 
 from .analysis import analyze_image, to_png_bytes, validate_settings
+from .calibration import (
+    CALIBRATION_KEYS,
+    DEFAULT_CALIBRATION,
+    apply_quality_gates,
+    json_safe,
+    parse_calibration,
+    quality_view,
+)
 from .report import build_report_files, safe_report_name
 from .sample import synthetic_dendrite_image
 
@@ -41,15 +50,7 @@ WORKER_SLOTS = threading.BoundedSemaphore(MAX_ACTIVE_JOBS)
 
 def _json_safe(value: Any) -> Any:
     """Make numpy scalars/arrays and non-finite floats safe for JSON output."""
-    if isinstance(value, dict):
-        return {str(key): _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    if hasattr(value, "tolist") and not isinstance(value, (str, bytes)):
-        return _json_safe(value.tolist())
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
+    return json_safe(value)
 
 
 CONTENT_TYPES = {
@@ -130,8 +131,8 @@ def parse_multipart(
     return fields, files
 
 
-def parse_settings(fields: dict[str, str]) -> dict[str, Any]:
-    """Read the optional JSON settings part from a submitted form."""
+def parse_json_settings(fields: dict[str, str]) -> dict[str, Any]:
+    """Read the optional JSON settings part without validating its keys."""
     raw = fields.get("settings")
     if not raw or not raw.strip():
         return {}
@@ -141,10 +142,54 @@ def parse_settings(fields: dict[str, str]) -> dict[str, Any]:
         raise ApiError("invalid_settings", "settings must be valid JSON", 400) from exc
     if not isinstance(settings, dict):
         raise ApiError("invalid_settings", "settings must be a JSON object", 400)
+    return settings
+
+
+def validate_analysis_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate analysis settings, ignoring calibration keys handled separately."""
+    analysis_only = {key: value for key, value in settings.items() if key not in CALIBRATION_KEYS}
     try:
-        return validate_settings(settings)
+        return validate_settings(analysis_only)
     except (TypeError, ValueError) as exc:
         raise ApiError("invalid_settings", str(exc), 400) from exc
+
+
+def parse_settings(fields: dict[str, str]) -> dict[str, Any]:
+    """Read and validate the optional JSON settings part from a submitted form."""
+    return validate_analysis_settings(parse_json_settings(fields))
+
+
+def parse_calibration_inputs(
+    fields: dict[str, str], settings: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Validate the calibration inputs attached to a submitted form."""
+    try:
+        return parse_calibration(fields, settings)
+    except ValueError as exc:
+        raise ApiError("invalid_calibration", str(exc), 400) from exc
+
+
+@lru_cache(maxsize=1)
+def _supported_calibration_kwargs() -> frozenset[str]:
+    """Calibration keys the installed analysis core accepts.
+
+    Agent C may add these to ``DEFAULTS`` or to ``analyze_image``'s signature.
+    Until then the presentation layer derives the same gates from the result
+    metrics and the supplied calibration inputs.
+    """
+    supported = set(validate_settings()) | set(inspect.signature(analyze_image).parameters)
+    return frozenset(set(CALIBRATION_KEYS) & supported)
+
+
+def analysis_settings_with_calibration(
+    settings: dict[str, Any], calibration: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Merge calibration inputs into settings only when the core accepts them."""
+    merged = dict(settings)
+    for key in _supported_calibration_kwargs():
+        if key in calibration:
+            merged[key] = calibration[key]
+    return merged
 
 
 def decode_image(image_bytes: bytes) -> tuple[int, int]:
@@ -195,15 +240,26 @@ def _created_at() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _process_job(job_id: str, image_bytes: bytes, settings: dict[str, Any], source_name: str) -> None:
+def _process_job(
+    job_id: str,
+    image_bytes: bytes,
+    settings: dict[str, Any],
+    source_name: str,
+    calibration: dict[str, Any] | None = None,
+) -> None:
     try:
         with JOBS_LOCK:
             if job_id not in JOBS:
                 return
             JOBS[job_id]["status"] = "running"
 
-        result = analyze_image(image_bytes, **settings)
-        files = build_report_files(result)
+        inputs = calibration or {}
+        result = analyze_image(
+            image_bytes, **analysis_settings_with_calibration(settings, inputs)
+        )
+        view = quality_view(result, inputs)
+        result_payload = apply_quality_gates(result.to_dict(), view)
+        files = build_report_files(result, quality=view)
         report = _zip_files(files)
 
         with JOBS_LOCK:
@@ -216,7 +272,7 @@ def _process_job(job_id: str, image_bytes: bytes, settings: dict[str, Any], sour
                 "height": result.metrics["image_height_px"],
                 "bytes": len(image_bytes),
             }
-            job["result"] = result.to_dict()
+            job["result"] = result_payload
             job["files"] = files
             job["report"] = report
             job["artifacts"] = {
@@ -331,7 +387,13 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 self._send_json({"status": "ok", "version": API_VERSION})
                 return
             if path == "/api/defaults":
-                self._send_json({"version": API_VERSION, "defaults": validate_settings()})
+                self._send_json(
+                    {
+                        "version": API_VERSION,
+                        "defaults": validate_settings(),
+                        "calibration": DEFAULT_CALIBRATION,
+                    }
+                )
                 return
             if path == "/api/sample.png":
                 query = parse_qs(parsed.query)
@@ -441,7 +503,9 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 raise ApiError("invalid_image", "Uploaded image is empty", 400)
             decode_image(image_bytes)
 
-            settings = parse_settings(fields)
+            raw_settings = parse_json_settings(fields)
+            calibration = parse_calibration_inputs(fields, raw_settings)
+            settings = validate_analysis_settings(raw_settings)
             source_name = (
                 fields.get("source_name") or filename or "image"
             ).strip()[:MAX_SOURCE_NAME_CHARS] or "image"
@@ -483,7 +547,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
             try:
                 worker = threading.Thread(
                     target=_process_job,
-                    args=(job_id, image_bytes, settings, source_name),
+                    args=(job_id, image_bytes, settings, source_name, calibration),
                     daemon=True,
                 )
                 worker.start()

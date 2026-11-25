@@ -5,11 +5,14 @@ import threading
 import time
 import unittest
 from http.server import ThreadingHTTPServer
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import numpy as np
 
+import dendrite.server as server_module
+from dendrite.analysis import analyze_image as core_analyze_image
 from dendrite.calibration import (
     apply_quality_gates,
     calibration_uncertainty_pct,
@@ -223,6 +226,9 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(defaults_payload["version"], 1)
         self.assertEqual(defaults_payload["defaults"]["polarity"], "bright")
         self.assertEqual(defaults_payload["defaults"]["background_method"], "rolling_ball")
+        self.assertEqual(
+            defaults_payload["calibration"]["scale_bar_confidence"], "none"
+        )
 
         sample, headers = self.get("/api/sample.png?seed=7")
         self.assertEqual(sample[:8], PNG_MAGIC)
@@ -275,6 +281,118 @@ class ServerTests(unittest.TestCase):
         self.assertIn(b"metric,value", csv_bytes)
         self.assertIn("text/csv", csv_headers["Content-Type"])
         self.assertIn("charset=utf-8", csv_headers["Content-Type"])
+
+    def submit_job(self, fields: dict[str, str]) -> dict:
+        body, content_type = multipart_body(
+            fields, "image", "sample.png", sample_png(seed=3)
+        )
+        raw, _ = self.post("/api/analyze", body, content_type)
+        return self.wait_for_job(json.loads(raw)["status_url"])
+
+    def test_calibration_fields_reach_api_and_report(self) -> None:
+        job = self.submit_job(
+            {
+                "settings": json.dumps(
+                    {
+                        "background_method": "rolling_ball",
+                        "min_feature_size_px": 20,
+                        "um_per_px": 0.5,
+                    }
+                ),
+                "scale_bar_px": "100",
+                "scale_bar_confidence": "low",
+                "bar_masked": "false",
+            }
+        )
+        result = job["result"]
+        self.assertIn("calibration_low_confidence", result["quality_flags"])
+        self.assertIn("bar_contamination", result["quality_flags"])
+        self.assertEqual(result["calibration_uncertainty_pct"], 1.0)
+        self.assertIsInstance(result["quality_detail"], dict)
+        self.assertIsNone(result["metrics"]["image_area_um2"])
+        self.assertIsNotNone(result["metrics"]["image_area_px2"])
+        self.assertIn("quality.json", job["artifacts"])
+
+        quality_bytes, _ = self.get(job["artifacts"]["quality.json"])
+        self.assertEqual(json.loads(quality_bytes)["quality_flags"], result["quality_flags"])
+
+    def test_calibration_keys_in_settings_are_accepted(self) -> None:
+        job = self.submit_job(
+            {
+                "settings": json.dumps(
+                    {
+                        "background_method": "rolling_ball",
+                        "min_feature_size_px": 20,
+                        "um_per_px": 0.5,
+                        "scale_bar_px": 100,
+                        "scale_bar_confidence": "high",
+                        "bar_masked": True,
+                    }
+                )
+            }
+        )
+        result = job["result"]
+        self.assertNotIn("calibration_low_confidence", result["quality_flags"])
+        self.assertEqual(result["calibration_uncertainty_pct"], 1.0)
+        self.assertIsNotNone(result["metrics"]["image_area_um2"])
+
+    def test_core_quality_flags_are_published_and_gated(self) -> None:
+        def analyze_with_flags(image: bytes, **overrides: object) -> object:
+            result = core_analyze_image(image, **overrides)
+            result.quality_flags = ["merged_saturated"]
+            result.calibration_uncertainty_pct = 2.0
+            result.quality_detail = {"source": "analysis"}
+            return result
+
+        server_module._supported_calibration_kwargs()
+        with patch.object(server_module, "analyze_image", analyze_with_flags):
+            job = self.submit_job(
+                {
+                    "settings": json.dumps(
+                        {
+                            "background_method": "rolling_ball",
+                            "min_feature_size_px": 20,
+                            "um_per_px": 0.5,
+                        }
+                    ),
+                    "scale_bar_px": "50",
+                    "scale_bar_confidence": "high",
+                    "bar_masked": "true",
+                }
+            )
+        result = job["result"]
+        self.assertEqual(result["quality_flags"], ["merged_saturated"])
+        self.assertEqual(result["calibration_uncertainty_pct"], 2.0)
+        self.assertEqual(result["quality_detail"], {"source": "analysis"})
+        self.assertTrue(
+            all(value is None for value in result["metrics"]["branch_width"].values())
+        )
+        self.assertTrue(
+            all(value is None for value in result["metrics"]["matrix_gap_width"].values())
+        )
+        self.assertIsNone(result["distributions"]["nearest_core_spacing_px"])
+        self.assertIsNone(result["features"][0]["branch_width_px"])
+        self.assertIsNotNone(result["metrics"]["dendrite_area_um2"])
+
+    def test_invalid_calibration_returns_documented_error(self) -> None:
+        body, content_type = multipart_body(
+            {"scale_bar_confidence": "maybe"},
+            "image",
+            "sample.png",
+            sample_png(seed=1),
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_calibration")
+        context.exception.close()
 
     def test_invalid_image_returns_documented_error(self) -> None:
         body, content_type = multipart_body({}, "image", "bad.png", b"not an image")
