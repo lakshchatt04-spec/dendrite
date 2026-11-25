@@ -147,7 +147,13 @@ def parse_json_settings(fields: dict[str, str]) -> dict[str, Any]:
 
 def validate_analysis_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
     """Validate analysis settings, ignoring calibration keys handled separately."""
-    analysis_only = {key: value for key, value in settings.items() if key not in CALIBRATION_KEYS}
+    # um_per_px is both an analysis setting and a calibration input, so keep it
+    # here to preserve the documented invalid_settings error for bad values.
+    analysis_only = {
+        key: value
+        for key, value in settings.items()
+        if key not in CALIBRATION_KEYS or key == "um_per_px"
+    }
     try:
         return validate_settings(analysis_only)
     except (TypeError, ValueError) as exc:
@@ -504,8 +510,8 @@ class DendriteHandler(BaseHTTPRequestHandler):
             decode_image(image_bytes)
 
             raw_settings = parse_json_settings(fields)
-            calibration = parse_calibration_inputs(fields, raw_settings)
             settings = validate_analysis_settings(raw_settings)
+            calibration = parse_calibration_inputs(fields, raw_settings)
             source_name = (
                 fields.get("source_name") or filename or "image"
             ).strip()[:MAX_SOURCE_NAME_CHARS] or "image"

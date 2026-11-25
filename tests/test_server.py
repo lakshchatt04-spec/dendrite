@@ -439,6 +439,26 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(payload["error"]["code"], "invalid_settings")
         context.exception.close()
 
+    def test_out_of_range_um_per_px_keeps_documented_error(self) -> None:
+        body, content_type = multipart_body(
+            {"settings": json.dumps({"um_per_px": 1e9})},
+            "image",
+            "sample.png",
+            sample_png(seed=1),
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_settings")
+        context.exception.close()
+
     def test_unknown_job_returns_not_found(self) -> None:
         with self.assertRaises(HTTPError) as context:
             self.get("/api/jobs/does-not-exist")

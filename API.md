@@ -49,6 +49,7 @@ Base URL in development: `http://127.0.0.1:8000`.
   "version": 1,
   "defaults": {"polarity": "bright", "um_per_px": 1.0, "...": "..."},
   "calibration": {
+    "um_per_px": null,
     "scale_bar_px": null,
     "scale_bar_confidence": "none",
     "bar_masked": false
@@ -182,8 +183,10 @@ Before completion this returns `409`.
 they recognise and ignore unknown flags; the list may grow. `quality_detail` is
 an opaque diagnostic object for tooltips/logs, not a stable field contract.
 `calibration_uncertainty_pct` is the relative edge-reading uncertainty of the
-scale bar, `100 / scale_bar_px` (capped at 100%), or `null` when no bar length
-was supplied.
+scale bar, `100 / scale_bar_px` (capped at 100%). It is `null` when no usable
+bar length was supplied. A low-confidence bar can still carry an uncertainty
+estimate; the `calibration_low_confidence` gate independently withholds
+physical-unit values.
 
 | Flag | Meaning | Effect on published values |
 | --- | --- | --- |

@@ -69,6 +69,7 @@ SUPPRESSED_DISTRIBUTIONS = (
 PHYSICAL_SUFFIXES = ("_um", "_um2", "_per_um")
 
 DEFAULT_CALIBRATION: dict[str, Any] = {
+    "um_per_px": None,
     "scale_bar_px": None,
     "scale_bar_confidence": "none",
     "bar_masked": False,
@@ -285,9 +286,12 @@ def quality_view(
     else:
         flags = [str(raw_flags)]
 
+    has_uncertainty = hasattr(result, "calibration_uncertainty_pct")
     raw_uncertainty = getattr(result, "calibration_uncertainty_pct", None)
     uncertainty_pct = _finite_float(raw_uncertainty, "calibration_uncertainty_pct")
-    if uncertainty_pct is None:
+    if not has_uncertainty and uncertainty_pct is None:
+        # Only fill this in for an older core that does not emit the field.
+        # The analysis core's explicit None means "calibration not trusted".
         uncertainty_pct = calibration_uncertainty_pct(cal.get("scale_bar_px"))
 
     raw_detail = getattr(result, "quality_detail", None)

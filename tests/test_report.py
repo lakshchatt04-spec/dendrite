@@ -81,7 +81,16 @@ class ReportTests(unittest.TestCase):
 
     def test_merged_field_gates_morphology_in_report(self) -> None:
         image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
-        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        result = analyze_image(
+            image,
+            background_method="rolling_ball",
+            min_feature_size_px=20,
+            um_per_px=0.5,
+            scale_bar_px=100,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
+        self.assertEqual(result.quality_flags, [])
         result.quality_flags = ["merged_saturated"]
         result.quality_detail = {"source": "test"}
         result.calibration_uncertainty_pct = 1.0
@@ -129,7 +138,15 @@ class ReportTests(unittest.TestCase):
 
     def test_low_confidence_calibration_withholds_physical_units(self) -> None:
         image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
-        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        result = analyze_image(
+            image,
+            background_method="rolling_ball",
+            min_feature_size_px=20,
+            um_per_px=0.5,
+            scale_bar_px=100,
+            scale_bar_confidence="low",
+            bar_masked=False,
+        )
         files = build_report_files(
             result,
             calibration={
@@ -166,7 +183,15 @@ class ReportTests(unittest.TestCase):
 
     def test_explicit_quality_view_is_honored(self) -> None:
         image, _ = synthetic_dendrite_image(shape=(256, 256), seed=11)
-        result = analyze_image(image, background_method="rolling_ball", min_feature_size_px=20)
+        result = analyze_image(
+            image,
+            background_method="rolling_ball",
+            min_feature_size_px=20,
+            um_per_px=0.5,
+            scale_bar_px=100,
+            scale_bar_confidence="high",
+            bar_masked=True,
+        )
         view = quality_view(
             result,
             {
