@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from dendrite.analysis import analyze_image
+from dendrite.analysis import analyze_image, neighbourhood_stability
 from dendrite.calibration import quality_view
 from dendrite.report import build_report_files, build_report_zip, safe_report_name
 from dendrite.sample import synthetic_dendrite_image
@@ -207,6 +207,40 @@ class ReportTests(unittest.TestCase):
         quality = json.loads(files["quality.json"].decode())
         self.assertEqual(quality["quality_flags"], [])
         self.assertFalse(quality["gating"]["withhold_physical_units"])
+
+    def test_neighbourhood_uncertainty_is_bundled_in_report(self) -> None:
+        image, _ = synthetic_dendrite_image(shape=(96, 96), seed=11)
+        settings = {
+            "background_method": "rolling_ball",
+            "background_radius_px": 12,
+            "min_feature_size_px": 5,
+        }
+        result = analyze_image(image, **settings)
+        uncertainty = neighbourhood_stability(image, **settings)
+
+        files = build_report_files(result, uncertainty=uncertainty)
+        self.assertIn("uncertainty.json", files)
+        self.assertIn("uncertainty.csv", files)
+
+        payload = json.loads(files["uncertainty.json"].decode())
+        self.assertEqual(payload["baseline_variant"], "baseline")
+        self.assertIn("median", payload["metrics"]["area_fraction"])
+        self.assertIn("q1", payload["metrics"]["area_fraction"])
+        self.assertIn("q3", payload["metrics"]["area_fraction"])
+
+        rows = list(csv.DictReader(io.StringIO(files["uncertainty.csv"].decode())))
+        self.assertTrue(
+            any(
+                row["section"] == "summary"
+                and row["name"] == "area_fraction"
+                and row["detail"] == "q3"
+                for row in rows
+            )
+        )
+        manifest = json.loads(files["manifest.json"].decode())
+        self.assertEqual(
+            manifest["uncertainty.json"]["bytes"], len(files["uncertainty.json"])
+        )
 
     def test_safe_report_name_sanitizes_input(self) -> None:
         self.assertEqual(safe_report_name("My Alloy 42!.tif"), "My_Alloy_42")

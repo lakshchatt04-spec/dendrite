@@ -336,6 +336,55 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result["calibration_uncertainty_pct"], 1.0)
         self.assertIsNotNone(result["metrics"]["image_area_um2"])
 
+    def test_neighbourhood_uncertainty_is_opt_in(self) -> None:
+        job = self.submit_job({})
+        self.assertIsNone(job["result"]["neighbourhood_uncertainty"])
+        self.assertNotIn("uncertainty.json", job["artifacts"])
+        self.assertNotIn("uncertainty.csv", job["artifacts"])
+
+    def test_neighbourhood_uncertainty_reaches_api_and_report(self) -> None:
+        job = self.submit_job(
+            {
+                "settings": json.dumps(
+                    {"background_method": "rolling_ball", "min_feature_size_px": 20}
+                ),
+                "include_uncertainty": "true",
+            }
+        )
+        uncertainty = job["result"]["neighbourhood_uncertainty"]
+        self.assertIsNotNone(uncertainty)
+        self.assertEqual(uncertainty["baseline_variant"], "baseline")
+        self.assertEqual(len(uncertainty["runs"]), 11)
+        area = uncertainty["metrics"]["area_fraction"]
+        for key in ("median", "q1", "q3", "max_abs_relative_change", "tolerance"):
+            self.assertIn(key, area)
+        self.assertIn("feature_count", uncertainty["metrics"])
+        self.assertIn("uncertainty.json", job["artifacts"])
+        self.assertIn("uncertainty.csv", job["artifacts"])
+
+        artifact = json.loads(self.get(job["artifacts"]["uncertainty.json"])[0])
+        self.assertEqual(artifact["metrics"]["area_fraction"]["median"], area["median"])
+
+    def test_invalid_include_uncertainty_returns_documented_error(self) -> None:
+        body, content_type = multipart_body(
+            {"include_uncertainty": "maybe"},
+            "image",
+            "sample.png",
+            sample_png(seed=1),
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_request")
+        context.exception.close()
+
     def test_core_quality_flags_are_published_and_gated(self) -> None:
         def analyze_with_flags(image: bytes, **overrides: object) -> object:
             result = core_analyze_image(image, **overrides)

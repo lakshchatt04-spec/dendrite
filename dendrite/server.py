@@ -20,7 +20,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from PIL import Image
 
-from .analysis import analyze_image, to_png_bytes, validate_settings
+from .analysis import (
+    analyze_image,
+    neighbourhood_stability,
+    to_png_bytes,
+    validate_settings,
+)
 from .calibration import (
     CALIBRATION_KEYS,
     DEFAULT_CALIBRATION,
@@ -228,6 +233,19 @@ def parse_seed(raw: str) -> int:
     return seed if 0 <= seed <= MAX_SEED else 0
 
 
+def parse_include_uncertainty(fields: Mapping[str, str]) -> bool:
+    """Read the opt-in neighbourhood-uncertainty flag from a submitted form."""
+    raw = fields.get("include_uncertainty")
+    if raw is None or not raw.strip():
+        return False
+    lowered = raw.strip().lower()
+    if lowered in {"true", "1", "yes", "on"}:
+        return True
+    if lowered in {"false", "0", "no", "off"}:
+        return False
+    raise ApiError("invalid_request", "include_uncertainty must be a boolean", 400)
+
+
 @lru_cache(maxsize=128)
 def sample_png(seed: int = 0) -> bytes:
     """Return a deterministic synthetic dendrite image as PNG bytes."""
@@ -252,6 +270,7 @@ def _process_job(
     settings: dict[str, Any],
     source_name: str,
     calibration: dict[str, Any] | None = None,
+    include_uncertainty: bool = False,
 ) -> None:
     try:
         with JOBS_LOCK:
@@ -264,8 +283,16 @@ def _process_job(
             image_bytes, **analysis_settings_with_calibration(settings, inputs)
         )
         view = quality_view(result, inputs)
+        uncertainty = (
+            neighbourhood_stability(
+                image_bytes, **analysis_settings_with_calibration(settings, inputs)
+            )
+            if include_uncertainty
+            else None
+        )
         result_payload = apply_quality_gates(result.to_dict(), view)
-        files = build_report_files(result, quality=view)
+        result_payload["neighbourhood_uncertainty"] = uncertainty
+        files = build_report_files(result, quality=view, uncertainty=uncertainty)
         report = _zip_files(files)
 
         with JOBS_LOCK:
@@ -512,6 +539,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
             raw_settings = parse_json_settings(fields)
             settings = validate_analysis_settings(raw_settings)
             calibration = parse_calibration_inputs(fields, raw_settings)
+            include_uncertainty = parse_include_uncertainty(fields)
             source_name = (
                 fields.get("source_name") or filename or "image"
             ).strip()[:MAX_SOURCE_NAME_CHARS] or "image"
@@ -553,7 +581,14 @@ class DendriteHandler(BaseHTTPRequestHandler):
             try:
                 worker = threading.Thread(
                     target=_process_job,
-                    args=(job_id, image_bytes, settings, source_name, calibration),
+                    args=(
+                        job_id,
+                        image_bytes,
+                        settings,
+                        source_name,
+                        calibration,
+                        include_uncertainty,
+                    ),
                     daemon=True,
                 )
                 worker.start()

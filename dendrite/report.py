@@ -59,6 +59,8 @@ Files
 summary.csv          Flat metric/value table, including nested summary statistics.
 features.csv         One row per connected dendrite component.
 distributions.csv    Raw pixel/physical values behind the distribution summaries.
+uncertainty.json     Parameter-neighbourhood runs, median/IQR, and stability flags.
+uncertainty.csv      Flat table of the same sensitivity data (only when requested).
 settings.json        Exact analysis parameters used for this run.
 quality.json         Quality flags, calibration uncertainty, and applied gates.
 manifest.json        File sizes for everything in this report.
@@ -98,6 +100,16 @@ scale-bar edge-reading uncertainty, 100 / scale_bar_px (capped at 100%).
   physical units is nulled; pixel values and dimensionless fractions remain.
   Plots that require physical units switch to pixel axes rather than publishing
   an uncalibrated number.
+
+Parameter-neighbourhood uncertainty
+-----------------------------------
+When requested, uncertainty.json/csv record the declared parameter variants:
+background method/radius, smoothing, threshold offset, and minimum feature size.
+The reported median, q1 and q3 describe the spread of area fraction and feature
+count across those variants. They are sensitivity diagnostics, not a confidence
+interval, a measurement error, or a probability that the segmentation is wrong.
+Gating is not applied to the diagnostic runs; each run carries its own
+quality_flags, and unstable_variants names runs outside the stated tolerance.
 """
 
 
@@ -165,6 +177,38 @@ def _distributions_csv(result: AnalysisResult, view: QualityView) -> bytes:
                     "" if suppressed else _csv_value(converted),
                 ]
             )
+    return _csv_string(rows)
+
+
+def _uncertainty_json(uncertainty: Mapping[str, Any]) -> bytes:
+    """Serialize the parameter-neighbourhood result without non-finite values."""
+    return json.dumps(
+        json_safe(uncertainty), indent=2, sort_keys=True, allow_nan=False
+    ).encode("utf-8")
+
+
+def _uncertainty_csv(uncertainty: Mapping[str, Any]) -> bytes:
+    """Flatten neighbourhood runs and summary statistics into a CSV table."""
+    rows: list[list[Any]] = [["section", "name", "detail", "value"]]
+    rows.append(["meta", "baseline_variant", "", uncertainty.get("baseline_variant")])
+    rows.append(
+        [
+            "meta",
+            "unstable_variants",
+            "",
+            _csv_value(uncertainty.get("unstable_variants", [])),
+        ]
+    )
+    for metric_name, stats in sorted(uncertainty.get("metrics", {}).items()):
+        for stat_name, value in sorted(stats.items()):
+            rows.append(["summary", metric_name, stat_name, _csv_value(value)])
+    for flag_name, stats in sorted(uncertainty.get("flag_stability", {}).items()):
+        for stat_name, value in sorted(stats.items()):
+            rows.append(["flag_stability", flag_name, stat_name, _csv_value(value)])
+    for run in uncertainty.get("runs", []):
+        variant = run.get("variant", "")
+        for name in ("area_fraction", "feature_count", "quality_flags"):
+            rows.append(["variant", variant, name, _csv_value(run.get(name))])
     return _csv_string(rows)
 
 
@@ -283,11 +327,14 @@ def build_report_files(
     *,
     quality: QualityView | None = None,
     calibration: Mapping[str, Any] | None = None,
+    uncertainty: Mapping[str, Any] | None = None,
 ) -> dict[str, bytes]:
     """Build all report artifacts in memory, keyed by relative file path.
 
     ``quality`` comes from the API job so the API and report apply the same
     gates. Standalone callers can pass raw ``calibration`` inputs instead.
+    ``uncertainty`` is the opt-in parameter-neighbourhood result from
+    ``analysis.neighbourhood_stability``.
     """
     view = quality if quality is not None else quality_view(result, calibration)
     corrected = np.asarray(result.corrected, dtype=np.float32)
@@ -331,6 +378,9 @@ def build_report_files(
         "plots/matrix_gap_width.png": gap_plot,
         "plots/core_spacing.png": _spacing_plot(result, view),
     }
+    if uncertainty is not None:
+        files["uncertainty.json"] = _uncertainty_json(uncertainty)
+        files["uncertainty.csv"] = _uncertainty_csv(uncertainty)
 
     manifest = {
         name: {"bytes": len(content)} for name, content in sorted(files.items())
@@ -345,9 +395,12 @@ def build_report_zip(
     *,
     quality: QualityView | None = None,
     calibration: Mapping[str, Any] | None = None,
+    uncertainty: Mapping[str, Any] | None = None,
 ) -> bytes:
     """Build a ZIP report for a completed analysis result."""
-    files = build_report_files(result, quality=quality, calibration=calibration)
+    files = build_report_files(
+        result, quality=quality, calibration=calibration, uncertainty=uncertainty
+    )
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
         for name, content in sorted(files.items()):
