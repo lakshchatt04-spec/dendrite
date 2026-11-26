@@ -262,8 +262,10 @@ Use these as measured boundaries, not as universal scientific constants:
   saturated. Al–Si images are absent from the downloaded archive.
 - Parameter sensitivity was measured one setting at a time; interactions
   between settings were not explored.
-- Parameter-neighbourhood median/IQR is still produced only by the validation
-  scripts, not by the product API and report.
+- Parameter-neighbourhood median/IQR is now available per image through the
+  opt-in `include_uncertainty=true` API field and the `uncertainty.json` /
+  `uncertainty.csv` report artifacts. It remains a sensitivity diagnostic, not
+  a calibrated measurement-error estimate.
 - The rolling-ball radius, minimum feature size, and gap peak radius are
   pixel-based, so their physical meaning changes with image calibration.
 - `matrix_gap_width` uses distance-transform peaks and can include large

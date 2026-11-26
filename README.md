@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** the local web app is implemented and tested end to end (44 tests). The API follows [API.md](API.md) v1, including calibration inputs and quality gates. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set.
+**Status:** the local web app is implemented and tested end to end (48 tests). The API follows [API.md](API.md) v1, including calibration inputs, quality gates, and opt-in per-image neighbourhood uncertainty. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set.
 
 ## Purpose
 

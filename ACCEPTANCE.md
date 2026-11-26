@@ -109,7 +109,7 @@ expanded 89-image / 479-analysis run in `validation/anchor_expansion/`.
 | Branch width / matrix gap / spacing | ≤10% relative error versus manual reference; ≤5% is a stretch target for a single well-defined thickness quantity. Suppress these metrics on merged fields. | Gawert & Bähr (~10% human scatter); Ning et al. (≤5% thickness, specialized model). | Error still unmeasured. Merged fields are now gated: 43/48 saturated runs flagged in the 28-image rerun and 7 saturated baselines in the expanded run; gated metrics are nulled in the API/report. Five labelled saturated runs fell below the gate under background variants and remain unflagged. |
 | Segmentation overlap (only with pixel masks) | Dice ≥0.85 and IoU ≥0.74 minimum; Dice ≥0.95 / IoU ≥0.90 target; boundary displacement ≤1 px target. | Biswas et al. (IoU 0.677 benchmark), Ning et al. (0.967/0.946), James et al. (0.58 px boundary error). | Unchanged: unmeasured on real images; synthetic tests cover exact masks only. MDF/XCT `HandSeg` set still required. |
 | Quality gating | Withhold branch width and spacing when area fraction >0.9 or feature count ≤3; flag a visible scale bar that was not masked; flag low-confidence calibration. | Observed saturation and scale-bar bias (up to +7.7% area, +22% width). | **Implemented** in `analysis.py`, API and report. In the 28-image rerun, 28/28 `bar_visible` runs were flagged, 0 masked runs falsely flagged, and 43/48 saturated runs flagged. Expanded run produces real-image flags on 7 baselines. |
-| Per-image uncertainty | Report median and IQR over the declared parameter neighbourhood alongside the chosen preset; state calibration and preset in every report. | ASTM E562 uncertainty from field-to-field variation; observed parameter sensitivity. | Calibration uncertainty is emitted; parameter-neighbourhood median/IQR is still computed only in `validation/`, not in product reports. |
+| Per-image uncertainty | Report median and IQR over the declared parameter neighbourhood alongside the chosen preset; state calibration and preset in every report. | ASTM E562 uncertainty from field-to-field variation; observed parameter sensitivity. | **Implemented** as an opt-in (`include_uncertainty=true`) API field and report artifacts (`uncertainty.json`, `uncertainty.csv`). Emits 11-run median/IQR/range, relative-change tolerances, flag stability and unstable variants per image, alongside calibration uncertainty, settings and thresholds. It is a sensitivity diagnostic, not a measurement-error or confidence-interval estimate. |
 
 ### What is explicitly out of scope for sign-off
 
@@ -132,8 +132,8 @@ The acceptance table can be signed off only when:
 2. The 10% area-fraction tolerance is evaluated on the declared anchor set
    (Al–Cu, IDs 1–5), with merged fields such as ID 5 gated rather than averaged
    into the headline statistic, and spacing kept as a secondary result.
-3. Quality flags are emitted by the API and report (done); per-image
-   parameter-neighbourhood uncertainty still needs to reach the report.
+3. Quality flags and opt-in per-image parameter-neighbourhood uncertainty are
+   emitted by the API and report (done).
 4. The merged/saturated mode is gated rather than fixed, and background-method
    instability remains. Threshold stability now passes, but Gaussian background
    and minimum-feature-size sensitivity still need a declared validated preset
