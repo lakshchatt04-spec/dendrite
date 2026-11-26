@@ -69,6 +69,14 @@ mask.png             Binary dendrite mask used for measurements.
 corrected.png        Background-corrected intensity image used for thresholding.
 plots/*.png          Area, morphology, branch, gap, and spacing charts.
 
+Scope caveat
+------------
+This report is measurement-only. A nonzero dendrite-area measurement means
+"the selected regions look like dendrites under these settings", not that the
+alloy is classified as dendritic. v1 does not classify micrographs;
+classification requires separate labelled data and acceptance criteria and is
+not part of v1.
+
 Units and conventions
 ---------------------
 - Area fraction is an area fraction of the segmented 2D image. It is not a

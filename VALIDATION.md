@@ -80,6 +80,26 @@ Their outputs are `validation/core_fixes/` (28-image post-fix rerun),
 expanded harness records provenance, including the analysis commit it ran
 against, in its `summary.json`.
 
+## Mask sign-off process gate
+
+`evaluate_masks.py` intentionally keeps its CLI exit-0 behaviour. Exit 0 is
+**not** sign-off acceptance. The documented gate is the read-only
+`mask_signoff_status(output_dir)` helper in that module: it parses
+`summary.json` and `measurements.csv` and blocks when the summary is missing or
+malformed, `pairs_evaluated < 8`, `pairs_evaluated != pairs_total`, any pair
+carries an `error`, or any required metric (`dice`, `iou`, `boundary_mean_px`,
+`area_fraction_relative_error`) is blank, non-numeric or non-finite. No CLI exit
+behaviour is changed by this gate.
+
+For a failed mask pair, acquire or correct that slice/mask pair, rerun
+`evaluate_masks.py` once, recheck `mask_signoff_status`, then escalate to the
+named human owner with the owner/date placeholders in `TODOS.md` if it still
+fails. For a missing or zero expert point count, correct
+`validation/review/annotation_filled.csv`, rerun `make_review_package.py` once,
+recheck `validation/review/anchor_error.json`, and escalate the same way. The
+headline point-count median is a **descriptive check**, not a statistical
+acceptance test, and stays `unmeasured` until those counts exist.
+
 ## Results
 
 Numbers below come from `validation/summary.json` (generated 2026-11-24T00:31Z)
@@ -195,10 +215,14 @@ of the preset. Optionally, `include_uncertainty=true` reports the spread over
 the wider exploratory neighbourhood for any single field; a wide spread is a
 reason to inspect that field, not a sign-off failure of the validated preset.
 
-Quality flags are now exercised on real images. In the 28-image rerun, 28/28
-`bar_visible` runs were flagged, 0 masked runs were falsely flagged, and 43/48
-saturated runs were flagged; the five unflagged runs are labelled saturated
-images whose variant settings fell below the area/count gate. The expanded run
+Quality flags are now exercised on real images. In the pre-fix 28-image rerun,
+28/28 `bar_visible` runs were flagged, 0 masked runs were falsely flagged, and
+43/48 saturated runs were flagged; the five unflagged runs were labelled
+saturated images whose variant settings fell below the area/count gate. The
+accepted two-pass propagation fix forwards the derived baseline label to every
+variant, so those five variants now inherit `merged_saturated` with
+`quality_detail['propagated_saturation'] = true` and
+`saturation_reason = 'propagated_saturation'`. The expanded run
 produced `merged_saturated` on seven baseline fields:
 `Dendritic/5.1.jpg`, `Non-Dendritic/000659.gif`, `Non-Dendritic/9.4.jpg`,
 `Dendritic/11.jpg` and all three Cu–Sn dendritic fields. Branch width, gap
@@ -206,8 +230,10 @@ width and spacing are excluded from summaries for flagged fields; raw values
 remain in `measurements.csv` with the flag.
 
 `validation/review/` holds the preparation for expert review: 10 alloy/label
-contact sheets and an 89-row annotation template with blank expert fields. No
-scientific judgement was made by the automation.
+contact sheets and an 89-row annotation template. Al–Cu IDs 1–5 now include the
+point-count fields, and `anchor_error.json` is regenerated from the filled
+review when present; with no `annotation_filled.csv` its status is
+`unmeasured`. No scientific judgement was made by the automation.
 
 ## Failure modes observed
 
@@ -252,8 +278,10 @@ Use these as measured boundaries, not as universal scientific constants:
 - **Do not use fabricated morphology metrics** when area fraction exceeds 0.9
   or feature count is ≤3; the product now sets `merged_saturated` and nulls
   branch width, gap width and spacing in the API and report. Five labelled
-  saturated runs still fell below the gate under background variants, so the
-  flag is necessary but not sufficient.
+  saturated runs initially fell below the gate under background variants; the
+  two-pass propagation fix now inherits the label for those variants, which
+  confirms the gate is necessary and the old per-variant-only derivation was
+  not sufficient.
 - **Avoid `background_gaussian` for reporting.** It remains the least stable
   setting after the threshold fix; use the rolling-ball preset listed above.
 - **Prefer `nearest_core_spacing` or `density_pdas_px`** when `voronoi_core_spacing`
@@ -266,7 +294,18 @@ Use these as measured boundaries, not as universal scientific constants:
 - The labelled MDF/XCT backup (`10.18126/cxf3-hrum`) is still required for
   mask-based accuracy checks. The evaluator is ready in
   `validation/mask_metrics/` (see its README); it has synthetic tests but no
-  real-image result until MDF/Globus access is completed.
+  real-image result until MDF/Globus access is completed. The approved XCT
+  `HandSeg` gate is unchanged, but XCT contrast differs from optical imaging:
+  optical-modality overlap remains **unmeasured**, and optical-mask acquisition
+  is an external blocker in `TODOS.md`.
+- The headline Al–Cu point-count median is a descriptive check, not a
+  statistical acceptance test. Dice ≥0.85 / IoU ≥0.74 and ≤1 px boundary
+  displacement remain provisional floors until the real-mask sign-off run
+  exists.
+- Gawert & Bähr supports general ~10% metallographic precision; it does not
+  transfer directly to Al–Cu area fraction. The direct Al–Cu point counts in
+  `validation/review/annotation_filled.csv` are the sole basis for the 10%
+  area-fraction claim.
 - Folder labels contain noise, and the curated sample is small and biased
   toward recognisable dendritic alloys. Expanded cross-alloy groups are
   descriptive only: Cu–Ni lacks clean controls and Cu–Sn positives are
@@ -284,6 +323,23 @@ Use these as measured boundaries, not as universal scientific constants:
 - A nonzero dendrite-area measurement on a non-dendritic control is a real
   failure mode: this version quantifies morphology but does not classify
   micrographs.
+- 2D optical fields precede 3D/XCT-first work because the acceptance quantity
+  is a 2D area fraction with direct Al–Cu point counts; 3D volumes need their
+  own stereological and acquisition criteria. Fe–C–X images in the archive are
+  negative controls, not an anchor.
+- The defensible moat is the labelled benchmark plus domain validation, not a
+  claim that this classical pipeline is uniquely accurate. A recurring
+  competitive-review cadence is deferred to `TODOS.md`.
+
+## Fixed v1 constants
+
+The threshold values are intentionally fixed and are not per-image overrides:
+`dendrite_area_fraction > 0.9` or `feature_count <= 3` for saturation, 20%
+feature-count instability, 11 neighbourhood runs, and the provisional Dice
+≥0.85 / IoU ≥0.74 / ≤1 px floors. Per-image justifications for Gaussian
+background and extreme minimum-feature-size variants belong in
+`validation/anchor_expansion/FINDINGS.md`. Parameterized overrides, provenance
+recording and a direct analysis-core CLI are deferred to `TODOS.md`.
 
 ## Acceptance criteria
 
@@ -294,4 +350,7 @@ IoU ≥0.74 when masks exist, ≤1 px boundary displacement, calibration uncerta
 sources are in [ACCEPTANCE.md](ACCEPTANCE.md). On the evidence above, the
 pixel-error and stability checks cannot yet be signed off: there are no pixel
 masks, parameter sensitivity exceeds the 10% stability target for several
-settings, and 4/14 dendritic fields are merged/saturated.
+settings, and 4/14 dendritic fields are merged/saturated. Sign-off also
+requires the process gate above to pass with at least eight evaluated labelled
+pairs and complete per-pair metrics; `evaluate_masks.py` exit 0 alone is never
+enough.

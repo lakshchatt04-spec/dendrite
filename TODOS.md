@@ -17,6 +17,15 @@ must be resolved before the acceptance table can be signed off; items marked
 
 - [ ] Approach B: if and only if neighbourhood instability is the only open criterion after all blocking items are resolved, re-open the threshold/parameter decision with its own evidence and approval. No classifier or measurement-math change is implied.
 
+## Fixed v1 constants (not override points)
+
+These values are intentionally fixed in v1: `dendrite_area_fraction > 0.9` or
+`feature_count <= 3` for saturation, 20% feature-count instability, the 11-run
+neighbourhood, and the provisional Dice ≥0.85 / IoU ≥0.74 / ≤1 px floors.
+Per-image justifications stay in `validation/anchor_expansion/FINDINGS.md`.
+Parameterized overrides with provenance and a direct analysis-core CLI are
+deferred below.
+
 ## Deferred product and validation work
 
 - [ ] Labelled benchmark and domain validation as the defensible moat; recurring competitive-review cadence after release.
@@ -33,12 +42,18 @@ must be resolved before the acceptance table can be signed off; items marked
 - [ ] Agent-ready fix/recovery/trace text in the validation harnesses without changing exit status unless separately approved.
 - [ ] DX measurement instrumentation for TTHW and drop-off; no telemetry is added in v1.
 
-## Final-gate taste items
+## Final-gate taste items (resolved at gate_rev=1)
 
-- [ ] D20: keep `dendrite_area_fraction` with the measurement-only caveat versus rename the metric.
-- [ ] D24: keep XCT `HandSeg` as the sign-off mask gate versus downgrade it to a sanity check.
-- [ ] D25: defer the user-visible preset failure envelope versus surface it in the UI.
-- [ ] D35: keep `evaluate_masks.py` exit 0 with a documented process gate versus make CLI exit status reflect pair failures.
+Owner reply `rec` approved the plan as-is (`p1a`) with these resolved choices:
+
+- [x] D20 (`d1a`): keep `dendrite_area_fraction` and the exact caveat "the
+  selected regions look like dendrites under these settings"; no rename.
+- [x] D24 (`d2a`): keep XCT `HandSeg` as the sign-off mask gate; optical overlap
+  stays an external blocker.
+- [x] D25 (`d3a`): defer the user-visible preset failure envelope; `web/` files
+  are owned by another agent.
+- [x] D35 (`d4a`): keep `evaluate_masks.py` exit 0 with the documented
+  read-only `mask_signoff_status` process gate; no CLI exit-code change.
 
 ## Recovery placeholders
 

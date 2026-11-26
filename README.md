@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** the local web app is implemented and tested end to end (48 tests). The API follows [API.md](API.md) v1, including calibration inputs, quality gates, and opt-in per-image neighbourhood uncertainty. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set.
+**Status:** the local web app is implemented and tested end to end with synthetic tests. The API follows [API.md](API.md) v1, including calibration inputs, quality gates, and opt-in per-image neighbourhood uncertainty. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set and a named domain reviewer.
 
 ## Purpose
 
@@ -242,6 +242,95 @@ the settings, and download the report ZIP and individual artifacts.
 The UI can also be exercised without Python by opening
 <http://127.0.0.1:8000/?mock=1>, which activates the in-browser mock API in
 `web/mock-api.js`. The Python API contract is documented in [API.md](API.md).
+
+## Getting started (five steps)
+
+**TTHW target:** under 5 minutes from a clean local setup to the first
+measurement with the synthetic sample (steps 1–4). This target excludes
+external mask/reviewer acquisition and real-image sign-off.
+
+1. Install the local dependencies:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+2. Run the zero-data Python hello world. The `baseline_saturation` values below
+   are Python/SDK keywords, not HTTP fields:
+
+   ```python
+   from dendrite.analysis import analyze_image
+   from dendrite.sample import synthetic_dendrite_image
+
+   image, _ = synthetic_dendrite_image(shape=(256, 256), seed=0)
+   for label in (None, False, True):
+       result = analyze_image(image, baseline_saturation=label)
+       detail = result.quality_detail
+       print(label, result.metrics["dendrite_area_fraction"])
+       print("propagated:", detail["propagated_saturation"])
+       print("unstable:", detail.get("unstable_feature_count"))
+
+   print("the selected regions look like dendrites under these settings")
+   ```
+
+   Explicit forms are `analyze_image(image, baseline_saturation=None)`,
+   `analyze_image(image, baseline_saturation=False)` and
+   `analyze_image(image, baseline_saturation=True)`. `None` derives the baseline
+   label from the fixed area/count thresholds,
+   `False` is a caller-supplied non-saturated label, and `True` propagates
+   saturation to every variant. `unstable_feature_count` is absent until the
+   opt-in neighbourhood call runs, so `None` above is expected. The printed
+   sentence is the required v1 caveat: a measurement means **the selected
+   regions look like dendrites under these settings**, not that the alloy is
+   classified as dendritic.
+
+3. Start the local server:
+
+   ```bash
+   python run.py --no-open
+   ```
+
+4. Submit the same synthetic sample through the documented async API, without
+   uncertainty:
+
+   ```bash
+   curl -sS -o sample.png 'http://127.0.0.1:8000/api/sample.png?seed=0'
+   JOB=$(curl -sS \
+     -F 'image=@sample.png' \
+     -F 'settings={"polarity":"bright"}' \
+     -F 'include_uncertainty=false' \
+     http://127.0.0.1:8000/api/analyze \
+     | python -c 'import json,sys; print(json.load(sys.stdin)["job_id"])')
+   curl -sS "http://127.0.0.1:8000/api/jobs/$JOB"
+   ```
+
+   Do not send `baseline_saturation` as an HTTP part: the documented response is
+   `400 invalid_settings`. Read `result.quality_detail` from the completed job;
+   the same caveat applies to the API and every generated report.
+
+5. Stop at the measured area fraction and its quality gates. Do not treat the
+   hello world as sign-off evidence. Real-image Dice/IoU/boundary checks,
+   Al–Cu point counts, optical masks and the named domain reviewer remain
+   external blockers recorded in [TODOS.md](TODOS.md).
+
+**Advanced, not part of the five steps:** `include_uncertainty=true` (or
+`neighbourhood_stability(..., primary_result=result, baseline_saturation=None)`)
+costs 11 segmentations: it re-runs segmentation 11 times. Using the `image` and
+`result` from step 2, the 256×256 synthetic smoke timing budget is under 10 s
+locally; measure it with:
+
+```python
+import time
+from dendrite.analysis import neighbourhood_stability
+
+start = time.perf_counter()
+summary = neighbourhood_stability(image, primary_result=result, baseline_saturation=None)
+print(len(summary["runs"]), round(time.perf_counter() - start, 2))
+```
+
+These spread statistics are sensitivity diagnostics, not measurement-error
+proof. The fixed v1 thresholds and the deferred parameter overrides are listed
+in [API.md](API.md#fixed-v1-constants).
 
 Run the synthetic test suite with:
 

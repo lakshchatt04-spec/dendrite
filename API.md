@@ -198,6 +198,94 @@ Returns `application/zip` with
 `Content-Disposition: attachment; filename="<source>_dendrite_report.zip"`.
 Before completion this returns `409`.
 
+<a id="quickstart"></a>
+## Getting started (five steps)
+
+**TTHW target:** under 5 minutes from clean local setup to the first synthetic
+measurement (steps 1–4). External mask/reviewer acquisition and real-image
+sign-off are excluded from this target. The five-step path stays on the local
+synthetic sample and does not opt into the 11-run neighbourhood.
+
+1. Install dependencies and start the server:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   python run.py --no-open
+   ```
+
+2. Run the Python/SDK hello world with all three `baseline_saturation` labels:
+
+   ```python
+   from dendrite.analysis import analyze_image
+   from dendrite.sample import synthetic_dendrite_image
+
+   image, _ = synthetic_dendrite_image(shape=(256, 256), seed=0)
+   for label in (None, False, True):
+       result = analyze_image(image, baseline_saturation=label)
+       detail = result.quality_detail
+       print(label, result.metrics["dendrite_area_fraction"])
+       print("propagated:", detail["propagated_saturation"])
+       print("unstable:", detail.get("unstable_feature_count"))
+
+   print("the selected regions look like dendrites under these settings")
+   ```
+
+   Explicit forms are `analyze_image(image, baseline_saturation=None)`,
+   `analyze_image(image, baseline_saturation=False)` and
+   `analyze_image(image, baseline_saturation=True)`.
+
+3. Read the decision table below before choosing a label. `None` derives the
+   baseline label, `False` records a caller-labelled non-saturated baseline, and
+   `True` propagates saturation. `unstable_feature_count` is absent until
+   `neighbourhood_stability(..., primary_result=result, ...)` runs, so `None`
+   is expected in step 2. The exact caveat — **the selected regions look like
+   dendrites under these settings** — also appears in `README.txt` inside every
+   report ZIP; v1 is measurement-only and does not classify the alloy.
+
+4. Submit the synthetic sample through the async HTTP API:
+
+   ```bash
+   curl -sS -o sample.png 'http://127.0.0.1:8000/api/sample.png?seed=0'
+   JOB=$(curl -sS \
+     -F 'image=@sample.png' \
+     -F 'settings={"polarity":"bright"}' \
+     -F 'include_uncertainty=false' \
+     http://127.0.0.1:8000/api/analyze \
+     | python -c 'import json,sys; print(json.load(sys.stdin)["job_id"])')
+   curl -sS "http://127.0.0.1:8000/api/jobs/$JOB"
+   ```
+
+   `baseline_saturation` is a Python/SDK keyword used by
+   `neighbourhood_stability` and both validation harnesses. It is not an HTTP
+   form field or a `settings` key; submitting it returns the documented
+   `400 invalid_settings` error shape.
+
+5. Read `result.quality_detail` from the completed job, including
+   `propagated_saturation` and any `unstable_feature_count`, then stop at the
+   measured area fraction and its gates. This is not sign-off evidence; see
+   [VALIDATION.md](VALIDATION.md) for the process gate and
+   [TODOS.md](TODOS.md) for external blockers.
+
+<a id="smoke-timing"></a>
+### Advanced step: uncertainty smoke timing
+
+`include_uncertainty=true` costs 11 segmentations and is deliberately excluded
+from the five-step hello world. Using the `image` and `result` from step 2, the
+256×256 synthetic smoke budget is under 10 s locally:
+
+```python
+import time
+from dendrite.analysis import neighbourhood_stability
+
+start = time.perf_counter()
+summary = neighbourhood_stability(image, primary_result=result, baseline_saturation=None)
+print(len(summary["runs"]), round(time.perf_counter() - start, 2))
+```
+
+The reported median/IQR and unstable variants are sensitivity diagnostics, not
+a calibrated measurement-error estimate. Record the actual local time instead
+of treating the budget as a cross-machine acceptance criterion.
+
 <a id="baseline_saturation"></a>
 ### `baseline_saturation` (Python SDK only)
 
@@ -221,6 +309,13 @@ An invalid Python value raises `TypeError` before segmentation. Its message
 carries the stable code `BASELINE_SATURATION_INVALID`, the operation, a bounded
 (~120 character) repr of the actual value, the allowed values, a safe first-line
 fix, and this link (`API.md#baseline_saturation`).
+
+`quality_detail['propagated_saturation']` records an inherited `True` label;
+`quality_detail['saturation_reason']` is `direct_threshold`,
+`propagated_saturation` or `none`. `quality_detail['unstable_feature_count']`
+and its `unstable_feature_count_max_abs_relative_change` companion are written
+on the primary result only when the opt-in stability call runs. Both are
+diagnostic/gating inputs, never proof of measurement accuracy.
 
 ## Quality gates
 
@@ -294,12 +389,32 @@ contains this object verbatim, and `uncertainty.csv` flattens it into
 `section,name,detail,value` rows for the metadata, summary statistics, flag
 stability and per-variant values.
 
+<a id="fixed-v1-constants"></a>
+## Fixed v1 constants
+
+These values are intentionally fixed for v1 and are not HTTP or SDK override
+points:
+
+- saturation derivation: `dendrite_area_fraction > 0.9` **or**
+  `feature_count <= 3`;
+- neighbourhood feature-count instability tolerance: 20% relative change;
+- parameter neighbourhood: 11 runs including the baseline;
+- mask floors pending real labelled measurement: Dice ≥ 0.85, IoU ≥ 0.74 and
+  boundary displacement ≤ 1 px;
+- calibration target: ≤ 2% relative uncertainty (a ≥50 px high-confidence bar).
+
+Per-image justifications for excluded variants belong in
+`validation/anchor_expansion/FINDINGS.md`. Parameterized threshold overrides,
+per-image provenance records and a direct analysis-core CLI are deferred to
+[TODOS.md](TODOS.md); Dice/IoU floors remain provisional until the XCT
+`HandSeg` sign-off run exists.
+
 ## Error codes
 
 | HTTP | Code | When |
 | --- | --- | --- |
 | 400 | `invalid_request` | Missing/invalid multipart parts. |
-| 400 | `invalid_settings` | Unknown setting or out-of-range value. |
+| 400 | `invalid_settings` | Unknown setting or out-of-range value, including an HTTP `baseline_saturation` attempt. |
 | 400 | `invalid_calibration` | Bad scale-bar length, confidence, or mask flag. |
 | 400 | `invalid_image` | Upload is missing or not a decodable image. |
 | 404 | `not_found` | Unknown job, artifact, or static path. |

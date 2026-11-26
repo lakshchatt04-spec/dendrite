@@ -61,9 +61,32 @@ Exclusions and reasons are in `manifest.csv`.
 ## Review package (#7 preparation)
 
 `validation/review/annotation_template.csv` has 89 rows with blank expert
-fields; `validation/review/contact_sheets/` has 10 sheets (alloys × folder
-label). The automation made no scientific call. Full-resolution overlays are
-under the ignored `validation/review/overlays/`.
+fields; Al–Cu IDs 1–5 now include `expert_point_count_dendritic`,
+`expert_point_count_total`, `expert_area_fraction` and
+`expert_area_fraction_error_pct`. `validation/review/contact_sheets/` has 10
+sheets (alloys × folder label). The automation made no scientific call;
+`anchor_error.json` stays `unmeasured` until a named reviewer fills
+`annotation_filled.csv`. Full-resolution overlays are under the ignored
+`validation/review/overlays/`.
+
+## Evidence boundaries and dataset roles
+
+- Gawert & Bähr supports general ~10% metallographic precision only. It does
+  not transfer directly to Al–Cu area fraction; the direct Al–Cu point counts
+  in `validation/review/annotation_filled.csv` are the sole basis for the 10%
+  claim. The headline point-count median is a descriptive check, not a
+  statistical acceptance test.
+- The approved MDF/XCT `HandSeg` pixel-mask gate is unchanged, but optical
+  overlap is unmeasured because XCT contrast differs from optical microscopy.
+  Optical-mask acquisition is an external blocker in `TODOS.md`.
+- 2D optical fields precede 3D/XCT-first work: the accepted quantity is a 2D
+  area fraction with direct Al–Cu point counts, while 3D volumes need separate
+  stereological and acquisition criteria.
+- Fe–C–X images are negative controls in this archive, not an anchor. The
+  labelled benchmark plus domain validation, not the classical algorithm alone,
+  is the defensible moat; a recurring competitive-review cadence is deferred.
+- Dice ≥0.85 / IoU ≥0.74 and ≤1 px boundary displacement remain provisional
+  floors until real-mask measurement, and v1 remains measurement-only.
 
 ## Suggested consolidation points (for the document owner)
 
