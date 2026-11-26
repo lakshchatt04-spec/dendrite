@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** the local web app is implemented and tested end to end. The API follows [API.md](API.md) v1. Real-image validation on the selected dataset is complete; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision and provisional error tolerances.
+**Status:** the local web app is implemented and tested end to end (44 tests). The API follows [API.md](API.md) v1, including calibration inputs and quality gates. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set.
 
 ## Purpose
 
@@ -211,6 +211,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 - **Adjustable and auditable:** segmentation settings are saved with outputs.
 - **Reproducible output:** settings, metrics, CSVs, plots, and overlay PNG are bundled in a report ZIP.
 - **Measurement-only:** v1 quantifies morphology; it makes no dendritic/non-dendritic decision ([ACCEPTANCE.md](ACCEPTANCE.md)).
+- **Quality-gated:** missing/low-confidence calibration and merged/saturated fields produce flags and withhold untrustworthy values instead of silently reporting them.
 
 ## Build steps
 
