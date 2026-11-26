@@ -23,6 +23,13 @@ whose metadata explicitly describes cored dendrites (`Non-Dendritic/10.1.jpg`
 and `Non-Dendritic/11.jpg`) were excluded as ambiguous controls. The final
 subset is 14 dendritic and 14 non-dendritic images.
 
+An expanded run later covered 89 images / 479 analyses: 24 curated, 17
+additional Al–Cu, and 48 cross-alloy images. By alloy this is Al–Cu 27 (11
+dendritic, 16 controls), Bi–Cd 24 (12/12), Cu–Ni 2 (2/0) and Cu–Sn 36 (3/33).
+Al–Si / Al–Si–Na appear in the metadata but have no images in the downloaded
+archive, so the intended Al–Si transfer check remains unavailable. Exclusions
+and reasons are in `validation/anchor_expansion/manifest.csv`.
+
 ## Method
 
 1. Parse `Metadata.docx` into `data/metadata.csv`: micrograph ID, description,
@@ -59,11 +66,26 @@ Generated tables: `validation/baseline.csv`, `validation/sensitivity.csv`,
 `validation/summary.json`. Overlays are written to the ignored
 `validation/overlays/` directory.
 
+Later reruns use the same dataset and add product-flag inputs:
+
+```bash
+python validation/core_fixes/rerun_core_checks.py
+python validation/anchor_expansion/run_expanded_validation.py
+python validation/review/make_review_package.py
+```
+
+Their outputs are `validation/core_fixes/` (28-image post-fix rerun),
+`validation/anchor_expansion/` (89-image expanded run) and
+`validation/review/` (contact sheets plus an 89-row annotation template). The
+expanded harness records provenance, including the analysis commit it ran
+against, in its `summary.json`.
+
 ## Results
 
 Numbers below come from `validation/summary.json` (generated 2026-11-24T00:31Z)
 and the two CSV tables. Relative changes are medians over the 14 dendritic
-images unless stated otherwise.
+images unless stated otherwise. These are the **pre-fix** results; the post-fix
+rerun and expanded run are reported separately below.
 
 ### Baseline measurements
 
@@ -130,6 +152,54 @@ fraction and branch-width distribution do not by themselves imply dendrites.
 The pipeline currently measures morphology within a field; it does not decide
 whether the field contains dendrites.
 
+### Post-fix reruns and expanded validation
+
+The 28-image rerun in `validation/core_fixes/` and the 89-image expanded run in
+`validation/anchor_expansion/` were made after the quality-gate and
+threshold-stability changes. Selected scale bars were 98–291 px, giving
+0.34–1.02% calibration uncertainty; all selected images had high-confidence
+bars.
+
+Baseline medians in the expanded run:
+
+| Alloy | Dendritic area fraction (n) | Control area fraction (n) | Saturated baselines |
+|---|---:|---:|---:|
+| Al–Cu | 0.362 (11) | 0.331 (16) | 2 |
+| Bi–Cd | 0.571 (12) | 0.430 (12) | 1 |
+| Cu–Ni | 0.869 (2) | n/a (0) | 1 |
+| Cu–Sn | 0.947 (3) | 0.492 (33) | 3 |
+
+Expanded Al–Cu does not improve dendritic/control separation (0.362 vs 0.331),
+reinforcing the measurement-only scope. Cu–Ni has only two dendritic fields and
+no clean controls, and all three Cu–Sn dendritic fields are saturated; those
+groups support descriptive checks only, not a transfer claim.
+
+Threshold stability improved. With Otsu offset ±0.05, the 28-image rerun moved
+median area fraction by +5.4% / −4.6% (pre-fix +13.2% / −16.3%); the expanded
+run gives Al–Cu +7.7% / −7.0%, Bi–Cd +5.4% / −4.6%, Cu–Ni +3.1% / −3.1% and
+Cu–Sn +1.7% / −1.0%. Individual Al–Cu fields still reach +18.5%. The
+10% median stability target is met for threshold variants, not for every image.
+
+Background method remains the unstable setting: `background_gaussian` moved
+median area fraction by −35.7% in the 28-image rerun and by −40% (Al–Cu),
+−31% (Bi–Cd), −34% (Cu–Ni) and −28% (Cu–Sn) in the expanded run, with a maximum
+of +104% in one Al–Cu field. Minimum-feature-size changes still move feature
+counts by +62% / −56%.
+
+Quality flags are now exercised on real images. In the 28-image rerun, 28/28
+`bar_visible` runs were flagged, 0 masked runs were falsely flagged, and 43/48
+saturated runs were flagged; the five unflagged runs are labelled saturated
+images whose variant settings fell below the area/count gate. The expanded run
+produced `merged_saturated` on seven baseline fields:
+`Dendritic/5.1.jpg`, `Non-Dendritic/000659.gif`, `Non-Dendritic/9.4.jpg`,
+`Dendritic/11.jpg` and all three Cu–Sn dendritic fields. Branch width, gap
+width and spacing are excluded from summaries for flagged fields; raw values
+remain in `measurements.csv` with the flag.
+
+`validation/review/` holds the preparation for expert review: 10 alloy/label
+contact sheets and an 89-row annotation template with blank expert fields. No
+scientific judgement was made by the automation.
+
 ## Failure modes observed
 
 1. **Scale bars bias area fraction.** Leaving the bar in place changed area
@@ -142,10 +212,11 @@ whether the field contains dendrites.
 3. **Background method dominates topology.** Gaussian background estimation
    over-segmented; no background correction collapsed whole fields into large
    blobs with implausible branch widths.
-4. **Threshold and minimum-size changes alter topology.** A ±0.05 Otsu offset
-   moved median area fraction by roughly +13%/−16% and feature count by
-   −30%/+37%; changing minimum feature size from 50 to 20 or 200 px changed
-   feature count by +62%/−56%.
+4. **Threshold and minimum-size changes alter topology.** Before the fix, a
+   ±0.05 Otsu offset moved median area fraction by roughly +13%/−16% and
+   feature count by −30%/+37%. After the fix, threshold area changes are within
+   10% at the median, but minimum feature size still changes feature count by
+   +62%/−56% and background method remains much less stable than threshold.
 5. **Pixel-based parameters are not scale-invariant.** The curated calibration
    ranges from 0.0357 to 1.455 µm/px. A 30 px rolling-ball radius or 50 px
    minimum feature size therefore represents very different physical scales
@@ -170,7 +241,12 @@ Use these as measured boundaries, not as universal scientific constants:
   sigma 0–2 px, Otsu offset −0.05 to +0.05, minimum feature size 20–200 px.
   Report which variant was used whenever results are compared.
 - **Do not use fabricated morphology metrics** when area fraction exceeds 0.9
-  or feature count is ≤3; flag the field as merged/saturated instead.
+  or feature count is ≤3; the product now sets `merged_saturated` and nulls
+  branch width, gap width and spacing in the API and report. Five labelled
+  saturated runs still fell below the gate under background variants, so the
+  flag is necessary but not sufficient.
+- **Avoid `background_gaussian` for reporting.** It remains the least stable
+  setting after the threshold fix; use the rolling-ball preset listed above.
 - **Prefer `nearest_core_spacing` or `density_pdas_px`** when `voronoi_core_spacing`
   is unavailable; Voronoi spacing failed or was absent in 3/28 fields.
 
@@ -181,9 +257,13 @@ Use these as measured boundaries, not as universal scientific constants:
 - The labelled MDF/XCT backup (`10.18126/cxf3-hrum`) is still required for
   mask-based accuracy checks.
 - Folder labels contain noise, and the curated sample is small and biased
-  toward recognisable dendritic alloys.
+  toward recognisable dendritic alloys. Expanded cross-alloy groups are
+  descriptive only: Cu–Ni lacks clean controls and Cu–Sn positives are
+  saturated. Al–Si images are absent from the downloaded archive.
 - Parameter sensitivity was measured one setting at a time; interactions
   between settings were not explored.
+- Parameter-neighbourhood median/IQR is still produced only by the validation
+  scripts, not by the product API and report.
 - The rolling-ball radius, minimum feature size, and gap peak radius are
   pixel-based, so their physical meaning changes with image calibration.
 - `matrix_gap_width` uses distance-transform peaks and can include large
