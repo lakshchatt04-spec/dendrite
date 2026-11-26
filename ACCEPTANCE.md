@@ -68,7 +68,7 @@ Other datasets have defined roles, not equal weight:
 |---|---|
 | Al–Cu optical and SEM (IDs 1–5) | Primary measurement anchor and modality check. |
 | Al–Zn XCT `HandSeg` ([10.18126/cxf3-hrum](https://doi.org/10.18126/cxf3-hrum)) | Pixel-mask sign-off for Dice/IoU, boundary error, and area-fraction error only; contrast differs from optical imaging. |
-| Al–Si | Transfer check for the 10% spacing tolerance; too few images here for an anchor. |
+| Al–Si | Intended transfer check for the 10% spacing tolerance, but Al–Si / Al–Si–Na metadata has no images in the downloaded archive; requires separate data acquisition. |
 | Bi–Cd, Cu–Sn, Cu–Ni | Cross-alloy robustness of the same settings. |
 | Fe–C–X | Negative controls, not an anchor. |
 
@@ -96,18 +96,20 @@ error are the metrics that matter.
 ## Provisional acceptance criteria for v1
 
 These are targets for a sign-off run on a labelled set, not claims that v1
-already meets them. "Current status" refers to the 28-image / 336-analysis run
-in [VALIDATION.md](VALIDATION.md).
+already meets them. "Current status" reflects three runs: the original
+28-image / 336-analysis baseline in [VALIDATION.md](VALIDATION.md), the
+post-fix 28-image / 336-analysis rerun in `validation/core_fixes/`, and the
+expanded 89-image / 479-analysis run in `validation/anchor_expansion/`.
 
 | Check | Provisional tolerance | Evidence / rationale | Current status |
 |---|---|---|---|
-| Scale calibration | High-confidence detected bar; bar ≥50 px, so ±1 px edge reading gives ≤2% relative calibration error. Missing or low-confidence bar → withhold all physical units. | 100/L % edge uncertainty; measured bars in the curated set were ≥97 px (≤1%). | Detector: 523/575 high-confidence, 37 low, 15 none; all curated images high-confidence. **Pass on curated set; not yet in product code.** |
-| Dendrite area fraction | ≤10% relative error against expert mask or point count; ≤10% relative change across the tested parameter neighbourhood. | ASM Handbook / ASTM E112 10% relative accuracy. | Error unmeasured (no masks). Stability **fails**: ±13–16% for a ±0.05 Otsu offset, −35.7% median for Gaussian background. |
-| Feature count | Diagnostic only. Flag when it changes >20% across the tested neighbourhood; never treat it as a dendrite detector. | Gawert & Bähr manual scatter; observed ±30–62% sensitivity. | **Fails**: +114% median for Gaussian background (3→300 features in one field), ±30–37% for threshold offset, ±56–62% for min-size changes. |
-| Branch width / matrix gap / spacing | ≤10% relative error versus manual reference; ≤5% is a stretch target for a single well-defined thickness quantity. Suppress these metrics on merged fields. | Gawert & Bähr (~10% human scatter); Ning et al. (≤5% thickness, specialized model). | Unmeasured on real images; 4/14 dendritic fields saturated, so their width/spacing values are currently **not usable**. |
-| Segmentation overlap (only with pixel masks) | Dice ≥0.85 and IoU ≥0.74 minimum; Dice ≥0.95 / IoU ≥0.90 target; boundary displacement ≤1 px target. | Biswas et al. (IoU 0.677 benchmark), Ning et al. (0.967/0.946), James et al. (0.58 px boundary error). | Unmeasured on real images; synthetic tests cover exact masks only. MDF/XCT `HandSeg` set still required. |
-| Quality gating | Withhold branch width and spacing when area fraction >0.9 or feature count ≤3; flag a visible scale bar that was not masked; flag low-confidence calibration. | Observed saturation and scale-bar bias (up to +7.7% area, +22% width). | **Not implemented in product code**; currently only documented as an operating rule. |
-| Per-image uncertainty | Report median and IQR over the declared parameter neighbourhood alongside the chosen preset; state calibration and preset in every report. | ASTM E562 uncertainty from field-to-field variation; observed parameter sensitivity. | Computed in `validation/`, not yet in product reports. |
+| Scale calibration | High-confidence detected bar; bar ≥50 px, so ±1 px edge reading gives ≤2% relative calibration error. Missing or low-confidence bar → withhold all physical units. | 100/L % edge uncertainty; measured bars in the curated set were ≥97 px (≤1%). | Calibration inputs, uncertainty and physical-unit gating are now in `dendrite/calibration.py`, the API and the report. Expanded run: 98–291 px bars → 0.34–1.02% uncertainty, all high-confidence. **Pass on available images.** |
+| Dendrite area fraction | ≤10% relative error against expert mask or point count; ≤10% relative change across the tested parameter neighbourhood. | ASM Handbook / ASTM E112 10% relative accuracy. | Pixel error still unmeasured (no masks). Threshold ±0.05 now +5.4% / −4.6% median on the 28-image rerun (Al–Cu +7.7% / −7.0% in the expanded run): **threshold stability passes**. Gaussian background still −35.7% median, with individual Al–Cu fields up to +18.5%. |
+| Feature count | Diagnostic only. Flag when it changes >20% across the tested neighbourhood; never treat it as a dendrite detector. | Gawert & Bähr manual scatter; observed ±30–62% sensitivity. | Threshold now −12.7% / +10.0% in the 28-image rerun, but Gaussian background is +114% median (3→300 features in one field) and min-size changes are +62% / −56%. No count-instability flag exists: **partial**. |
+| Branch width / matrix gap / spacing | ≤10% relative error versus manual reference; ≤5% is a stretch target for a single well-defined thickness quantity. Suppress these metrics on merged fields. | Gawert & Bähr (~10% human scatter); Ning et al. (≤5% thickness, specialized model). | Error still unmeasured. Merged fields are now gated: 43/48 saturated runs flagged in the 28-image rerun and 7 saturated baselines in the expanded run; gated metrics are nulled in the API/report. Five labelled saturated runs fell below the gate under background variants and remain unflagged. |
+| Segmentation overlap (only with pixel masks) | Dice ≥0.85 and IoU ≥0.74 minimum; Dice ≥0.95 / IoU ≥0.90 target; boundary displacement ≤1 px target. | Biswas et al. (IoU 0.677 benchmark), Ning et al. (0.967/0.946), James et al. (0.58 px boundary error). | Unchanged: unmeasured on real images; synthetic tests cover exact masks only. MDF/XCT `HandSeg` set still required. |
+| Quality gating | Withhold branch width and spacing when area fraction >0.9 or feature count ≤3; flag a visible scale bar that was not masked; flag low-confidence calibration. | Observed saturation and scale-bar bias (up to +7.7% area, +22% width). | **Implemented** in `analysis.py`, API and report. In the 28-image rerun, 28/28 `bar_visible` runs were flagged, 0 masked runs falsely flagged, and 43/48 saturated runs flagged. Expanded run produces real-image flags on 7 baselines. |
+| Per-image uncertainty | Report median and IQR over the declared parameter neighbourhood alongside the chosen preset; state calibration and preset in every report. | ASTM E562 uncertainty from field-to-field variation; observed parameter sensitivity. | Calibration uncertainty is emitted; parameter-neighbourhood median/IQR is still computed only in `validation/`, not in product reports. |
 
 ### What is explicitly out of scope for sign-off
 
@@ -130,7 +132,9 @@ The acceptance table can be signed off only when:
 2. The 10% area-fraction tolerance is evaluated on the declared anchor set
    (Al–Cu, IDs 1–5), with merged fields such as ID 5 gated rather than averaged
    into the headline statistic, and spacing kept as a secondary result.
-3. Quality flags and per-image uncertainty are emitted by the API and report,
-   not just by the validation script.
-4. The merged/saturated and background-method failure modes are either fixed
-   or reliably flagged, and the stability checks in the table pass.
+3. Quality flags are emitted by the API and report (done); per-image
+   parameter-neighbourhood uncertainty still needs to reach the report.
+4. The merged/saturated mode is gated rather than fixed, and background-method
+   instability remains. Threshold stability now passes, but Gaussian background
+   and minimum-feature-size sensitivity still need a declared validated preset
+   or a fix before the stability checks can be signed off.
