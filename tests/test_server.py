@@ -196,7 +196,9 @@ class ServerTests(unittest.TestCase):
             return response.read(), response.headers
 
     def wait_for_job(self, status_url: str) -> dict:
-        for _ in range(100):
+        # Opt-in uncertainty jobs re-run segmentation 11 times, so allow enough
+        # time for those jobs on a loaded machine before declaring a timeout.
+        for _ in range(400):
             raw, _ = self.get(status_url)
             job = json.loads(raw)
             if job["status"] == "complete":
