@@ -6,7 +6,13 @@ import numpy as np
 
 import json
 
-from dendrite.analysis import analyze_image, neighbourhood_stability, validate_settings
+from dendrite.analysis import (
+    DEFAULTS,
+    VALIDATED_PRESET,
+    analyze_image,
+    neighbourhood_stability,
+    validate_settings,
+)
 from dendrite.sample import (
     synthetic_band_sample,
     synthetic_core_array,
@@ -34,6 +40,14 @@ def iou(left: np.ndarray, right: np.ndarray) -> float:
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_validated_preset_matches_default_morphology_settings(self) -> None:
+        for key, value in VALIDATED_PRESET.items():
+            self.assertIn(key, DEFAULTS)
+            self.assertEqual(DEFAULTS[key], value)
+            self.assertEqual(validate_settings(VALIDATED_PRESET)[key], value)
+        self.assertNotIn("polarity", VALIDATED_PRESET)
+        self.assertNotIn("um_per_px", VALIDATED_PRESET)
+
     def test_clean_bright_dendrites_segment_well(self) -> None:
         image, truth = synthetic_dendrite_image(
             shape=(256, 256), seed=3, width=6, spacing=48

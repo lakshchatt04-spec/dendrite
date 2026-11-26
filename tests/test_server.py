@@ -226,6 +226,11 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(defaults_payload["version"], 1)
         self.assertEqual(defaults_payload["defaults"]["polarity"], "bright")
         self.assertEqual(defaults_payload["defaults"]["background_method"], "rolling_ball")
+        self.assertEqual(defaults_payload["default_preset"], "validated")
+        preset = defaults_payload["presets"]["validated"]
+        self.assertEqual(preset["background_method"], "rolling_ball")
+        self.assertEqual(preset["min_feature_size_px"], 50)
+        self.assertNotIn("polarity", preset)
         self.assertEqual(
             defaults_payload["calibration"]["scale_bar_confidence"], "none"
         )

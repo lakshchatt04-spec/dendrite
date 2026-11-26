@@ -21,6 +21,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from PIL import Image
 
 from .analysis import (
+    VALIDATED_PRESET,
     analyze_image,
     neighbourhood_stability,
     to_png_bytes,
@@ -424,6 +425,8 @@ class DendriteHandler(BaseHTTPRequestHandler):
                     {
                         "version": API_VERSION,
                         "defaults": validate_settings(),
+                        "default_preset": "validated",
+                        "presets": {"validated": VALIDATED_PRESET},
                         "calibration": DEFAULT_CALIBRATION,
                     }
                 )

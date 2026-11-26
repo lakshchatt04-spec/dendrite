@@ -98,6 +98,22 @@ DEFAULTS: dict[str, Any] = {
     "gap_peak_radius_px": 3,
 }
 
+# The morphology settings held constant in the post-fix 28-image rerun and the
+# 89-image expanded run. Polarity follows the imaging modality and calibration
+# follows the scale bar, so those stay per image rather than in this preset.
+VALIDATED_PRESET: dict[str, Any] = {
+    "background_method": "rolling_ball",
+    "background_radius_px": 30.0,
+    "smoothing_sigma_px": 1.0,
+    "threshold_offset": 0.0,
+    "fill_holes": True,
+    "separation_px": 0,
+    "connectivity": 2,
+    "min_feature_size_px": 50,
+    "voronoi_dcrit": 0.12,
+    "gap_peak_radius_px": 3,
+}
+
 
 def _finite_float(value: Any, name: str) -> float:
     """Coerce a setting to a finite float, rejecting NaN and infinity."""
