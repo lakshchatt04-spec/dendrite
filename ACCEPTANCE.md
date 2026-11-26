@@ -105,7 +105,7 @@ expanded 89-image / 479-analysis run in `validation/anchor_expansion/`.
 |---|---|---|---|
 | Scale calibration | High-confidence detected bar; bar ≥50 px, so ±1 px edge reading gives ≤2% relative calibration error. Missing or low-confidence bar → withhold all physical units. | 100/L % edge uncertainty; measured bars in the curated set were ≥97 px (≤1%). | Calibration inputs, uncertainty and physical-unit gating are now in `dendrite/calibration.py`, the API and the report. Expanded run: 98–291 px bars → 0.34–1.02% uncertainty, all high-confidence. **Pass on available images.** |
 | Dendrite area fraction | ≤10% relative error against expert mask or point count; ≤10% relative change across the tested parameter neighbourhood. | ASM Handbook / ASTM E112 10% relative accuracy. | Pixel error still unmeasured (no masks). Threshold ±0.05 now +5.4% / −4.6% median on the 28-image rerun (Al–Cu +7.7% / −7.0% in the expanded run): **threshold stability passes**. Gaussian background still −35.7% median, with individual Al–Cu fields up to +18.5%. |
-| Feature count | Diagnostic only. Flag when it changes >20% across the tested neighbourhood; never treat it as a dendrite detector. | Gawert & Bähr manual scatter; observed ±30–62% sensitivity. | Threshold now −12.7% / +10.0% in the 28-image rerun, but Gaussian background is +114% median (3→300 features in one field) and min-size changes are +62% / −56%. No count-instability flag exists: **partial**. |
+| Feature count | Diagnostic only. Flag when it changes >20% across the tested neighbourhood; never treat it as a dendrite detector. | Gawert & Bähr manual scatter; observed ±30–62% sensitivity. | Threshold now −12.7% / +10.0% in the 28-image rerun, but Gaussian background is +114% median (3→300 features in one field) and min-size changes are +62% / −56%. The opt-in uncertainty report lists `unstable_variants` for >20% changes, but no flag is attached to the primary result: **partial**. |
 | Branch width / matrix gap / spacing | ≤10% relative error versus manual reference; ≤5% is a stretch target for a single well-defined thickness quantity. Suppress these metrics on merged fields. | Gawert & Bähr (~10% human scatter); Ning et al. (≤5% thickness, specialized model). | Error still unmeasured. Merged fields are now gated: 43/48 saturated runs flagged in the 28-image rerun and 7 saturated baselines in the expanded run; gated metrics are nulled in the API/report. Five labelled saturated runs fell below the gate under background variants and remain unflagged. |
 | Segmentation overlap (only with pixel masks) | Dice ≥0.85 and IoU ≥0.74 minimum; Dice ≥0.95 / IoU ≥0.90 target; boundary displacement ≤1 px target. | Biswas et al. (IoU 0.677 benchmark), Ning et al. (0.967/0.946), James et al. (0.58 px boundary error). | Unchanged: unmeasured on real images; synthetic tests cover exact masks only. MDF/XCT `HandSeg` set still required. |
 | Quality gating | Withhold branch width and spacing when area fraction >0.9 or feature count ≤3; flag a visible scale bar that was not masked; flag low-confidence calibration. | Observed saturation and scale-bar bias (up to +7.7% area, +22% width). | **Implemented** in `analysis.py`, API and report. In the 28-image rerun, 28/28 `bar_visible` runs were flagged, 0 masked runs falsely flagged, and 43/48 saturated runs flagged. Expanded run produces real-image flags on 7 baselines. |
@@ -134,7 +134,8 @@ The acceptance table can be signed off only when:
    into the headline statistic, and spacing kept as a secondary result.
 3. Quality flags and opt-in per-image parameter-neighbourhood uncertainty are
    emitted by the API and report (done).
-4. The merged/saturated mode is gated rather than fixed, and background-method
-   instability remains. Threshold stability now passes, but Gaussian background
-   and minimum-feature-size sensitivity still need a declared validated preset
-   or a fix before the stability checks can be signed off.
+4. The merged/saturated mode is gated rather than fixed. Threshold stability now
+   passes and the validated preset is exposed by `/api/defaults`; Gaussian
+   background and extreme minimum-feature sizes remain outside that preset and
+   still need a fix or a per-image justification before the full neighbourhood
+   stability check can be signed off.

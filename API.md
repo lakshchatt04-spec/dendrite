@@ -48,6 +48,8 @@ Base URL in development: `http://127.0.0.1:8000`.
 {
   "version": 1,
   "defaults": {"polarity": "bright", "um_per_px": 1.0, "...": "..."},
+  "default_preset": "validated",
+  "presets": {"validated": {"background_method": "rolling_ball", "...": "..."}},
   "calibration": {
     "um_per_px": null,
     "scale_bar_px": null,
@@ -60,6 +62,12 @@ Base URL in development: `http://127.0.0.1:8000`.
 The UI owns the labels, help text, and control types; the server owns the values.
 `um_per_px` has no trustworthy default: physical units are withheld until a
 high-confidence scale bar is supplied.
+
+The `validated` preset is the morphology setting set held constant in the
+post-fix and expanded real-image runs. It deliberately omits `polarity` and
+calibration: polarity follows the imaging modality and physical units follow the
+per-image scale bar. `background_gaussian`, `background_none` and extreme
+minimum-feature sizes are exploratory variants, not part of this preset.
 
 ### `POST /api/analyze`
 

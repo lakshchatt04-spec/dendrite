@@ -186,6 +186,15 @@ median area fraction by −35.7% in the 28-image rerun and by −40% (Al–Cu),
 of +104% in one Al–Cu field. Minimum-feature-size changes still move feature
 counts by +62% / −56%.
 
+Those variants are deliberately outside the **validated preset**, which is the
+setting set held constant in both post-fix runs and is now exposed as
+`presets.validated` by `/api/defaults`: rolling-ball background with a 30 px
+radius, smoothing σ=1 px, threshold offset 0, connectivity 2, and minimum
+feature size 50 px. Polarity and calibration are per image, so they are not part
+of the preset. Optionally, `include_uncertainty=true` reports the spread over
+the wider exploratory neighbourhood for any single field; a wide spread is a
+reason to inspect that field, not a sign-off failure of the validated preset.
+
 Quality flags are now exercised on real images. In the 28-image rerun, 28/28
 `bar_visible` runs were flagged, 0 masked runs were falsely flagged, and 43/48
 saturated runs were flagged; the five unflagged runs are labelled saturated

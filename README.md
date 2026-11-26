@@ -212,6 +212,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 - **Reproducible output:** settings, metrics, CSVs, plots, and overlay PNG are bundled in a report ZIP.
 - **Measurement-only:** v1 quantifies morphology; it makes no dendritic/non-dendritic decision ([ACCEPTANCE.md](ACCEPTANCE.md)).
 - **Quality-gated:** missing/low-confidence calibration and merged/saturated fields produce flags and withhold untrustworthy values instead of silently reporting them.
+- **Validated preset:** `/api/defaults` exposes the morphology settings used in real-image validation; exploratory parameter variants are opt-in sensitivity diagnostics.
 
 ## Build steps
 
