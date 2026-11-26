@@ -1,0 +1,46 @@
+# Deferred work and sign-off blockers
+
+This file collects deferred scope from the CEO, DX and Eng reviews. It does not
+change the v1 acceptance contract in `ACCEPTANCE.md`. Items marked **blocking**
+must be resolved before the acceptance table can be signed off; items marked
+**deferred** are approved future work and are not required for v1.
+
+## External sign-off blockers (blocking)
+
+- [ ] Name a domain-qualified reviewer. Owner: TBD; date: TBD. Escalate after one bounded acquisition/retry attempt.
+- [ ] Acquire MDF/XCT `HandSeg` slice/mask pairs and fill `validation/review/annotation_filled.csv` with expert point counts. Owner: TBD; date: TBD.
+- [ ] Acquire optical-modality masks; XCT overlap does not prove optical overlap. Owner: TBD; date: TBD.
+- [ ] Measure real-mask Dice/IoU/boundary displacement and Al–Cu point-count area-fraction error. Record pass or documented failure; never assume a pass. Owner: TBD; date: TBD.
+- [ ] Record Gaussian-background and extreme-min-feature-size per-image justifications (image ID, variant, measured delta, reviewer note) in `validation/anchor_expansion/FINDINGS.md` where instability remains. Owner: TBD; date: TBD.
+
+## Conditional follow-up (not approved for v1)
+
+- [ ] Approach B: if and only if neighbourhood instability is the only open criterion after all blocking items are resolved, re-open the threshold/parameter decision with its own evidence and approval. No classifier or measurement-math change is implied.
+
+## Deferred product and validation work
+
+- [ ] Labelled benchmark and domain validation as the defensible moat; recurring competitive-review cadence after release.
+- [ ] User-visible validated-preset failure envelope in the UI (the `web/` files are owned by another agent).
+- [ ] Trigger for a dendrite/non-dendrite classifier only after pixel-level validation, with its own labelled dataset, operating point and error criteria.
+- [ ] Learned-segmentation pilot; guided expert point-count product; research/beta fallback messaging if external data cannot be acquired.
+- [ ] Upgrade/migration notes for the `baseline_saturation` keyword and new `quality_detail` keys.
+- [ ] Community channel and maintained changelog.
+
+## DX debt (deferred)
+
+- [ ] Analysis-core CLI for direct Python/harness use.
+- [ ] Parameterized threshold/justification overrides with provenance; v1 thresholds stay fixed.
+- [ ] Agent-ready fix/recovery/trace text in the validation harnesses without changing exit status unless separately approved.
+- [ ] DX measurement instrumentation for TTHW and drop-off; no telemetry is added in v1.
+
+## Final-gate taste items
+
+- [ ] D20: keep `dendrite_area_fraction` with the measurement-only caveat versus rename the metric.
+- [ ] D24: keep XCT `HandSeg` as the sign-off mask gate versus downgrade it to a sanity check.
+- [ ] D25: defer the user-visible preset failure envelope versus surface it in the UI.
+- [ ] D35: keep `evaluate_masks.py` exit 0 with a documented process gate versus make CLI exit status reflect pair failures.
+
+## Recovery placeholders
+
+- [ ] Failed mask pair: acquire or correct the pair, rerun the evaluator once, then escalate to the named owner with date.
+- [ ] Missing/zero expert point count: correct the count, rerun the review package/checker once, then escalate to the named owner with date.

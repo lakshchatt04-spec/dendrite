@@ -1,0 +1,65 @@
+{
+  "version": 2,
+  "round": 3,
+  "document": "C:\\Users\\laksh\\OneDrive\\Documents\\Default Project\\dendrite\\docs\\designs\\signoff-first-hardening.md",
+  "quality_score": 7,
+  "dimensions": {
+    "completeness": "ISSUES",
+    "consistency": "PASS",
+    "clarity": "ISSUES",
+    "scope": "PASS",
+    "feasibility": "PASS"
+  },
+  "findings": [
+    {
+      "id": "R3-1",
+      "dimension": "clarity",
+      "severity": "minor",
+      "changed_text": null,
+      "problem": "Approach A line 41 still says \"Freeze the measurement pipeline\" while Next Step 2 now explicitly adds a validated baseline_saturation input to analyze_image, propagates it in assess_quality and adds tests in tests/test_analysis.py. The design never defines whether the freeze permits quality-flag and gating edits in analysis.py or forbids any edit to that module (persisting R1-8 / R2-3).",
+      "remedy": "Define the freeze as covering segmentation and measurement math only, and explicitly allow quality-flag and gating changes in analysis.py."
+    },
+    {
+      "id": "R3-2",
+      "dimension": "completeness",
+      "severity": "minor",
+      "changed_text": null,
+      "problem": "Success Criteria line 64 still requires at least eight evaluated slice/mask pairs, but Next Step 1 still prescribes only `python validation/mask_metrics/evaluate_masks.py --slices data/mdf_xct/slices --masks data/mdf_xct/HandSeg --limit 8`. evaluate_masks.py lines 284-288 and 330-351 error only when zero pairs are selected and return exit code 0 whenever any pairs are evaluated, and pairs_evaluated at line 331 counts only successful pairs, so four or fewer pairs silently satisfy the command (persisting R1-9 / R2-4).",
+      "remedy": "Add an explicit check that summary.json reports pairs_evaluated >= 8 before Next Step 1 is complete, and state that with fewer pairs the acquisition step fails and sign-off stays blocked."
+    },
+    {
+      "id": "R3-3",
+      "dimension": "clarity",
+      "severity": "minor",
+      "changed_text": "pass that baseline input or label through to each variant",
+      "problem": "Next Step 2 states a two-branch propagation rule - the baseline_saturation input being true, OR the image's validated baseline result having area fraction >0.9 or feature count <=3 - but names only one input and says the harnesses \"pass that baseline input or label through to each variant\". It does not say whether that single input is a boolean derived from the baseline result or a structured value carrying the baseline area fraction/feature count, nor which function derives and forwards the numeric threshold branch into assess_quality for every variant.",
+      "remedy": "State the shape of baseline_saturation (boolean derived by the caller from the baseline result, or a structured input carrying baseline area_fraction/feature_count) and name the function that derives or forwards it into assess_quality for each variant."
+    }
+  ],
+  "prior": [
+    {
+      "id": "R2-1",
+      "status": "resolved",
+      "evidence": "Next Step 4 now adds expert point-count columns for Al-Cu IDs 1-5 to validation/review/annotation_template.csv (or its generator) and has the domain-qualified reviewer save a filled copy as validation/review/annotation_filled.csv while leaving annotation_template.csv untouched, matching Success Criteria lines 66-67 and validation/review/README.md line 26.",
+      "current_id": null
+    },
+    {
+      "id": "R2-2",
+      "status": "resolved",
+      "evidence": "Next Step 2 now names a concrete validated input (baseline_saturation on analyze_image) and call site (assess_quality), states that neighbourhood_stability and the validation rerun harness pass it through to each variant, specifies that the synthetic tests set baseline_saturation=True for the flagged 0.366/300 case and no input for the unflagged 0.224/218 control, and keeps the three-flag contract and gating behavior unchanged.",
+      "current_id": null
+    },
+    {
+      "id": "R2-3",
+      "status": "persisting",
+      "evidence": "Approach A line 41 still says 'Freeze the measurement pipeline' and Next Step 2 now explicitly changes analysis.py; no definition of the freeze scope was added.",
+      "current_id": "R3-1"
+    },
+    {
+      "id": "R2-4",
+      "status": "persisting",
+      "evidence": "Next Step 1 still prescribes only --limit 8 and Success Criteria line 64 still requires at least 8 pairs; evaluate_masks.py lines 284-288 and 330-351 error only on zero selected pairs and return exit code 0 otherwise.",
+      "current_id": "R3-2"
+    }
+  ]
+}

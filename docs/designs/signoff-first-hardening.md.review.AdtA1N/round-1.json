@@ -1,0 +1,88 @@
+{
+  "version": 2,
+  "round": 1,
+  "document": "C:\\Users\\laksh\\OneDrive\\Documents\\Default Project\\dendrite\\docs\\designs\\signoff-first-hardening.md",
+  "quality_score": 4,
+  "dimensions": {
+    "completeness": "ISSUES",
+    "consistency": "ISSUES",
+    "clarity": "ISSUES",
+    "scope": "PASS",
+    "feasibility": "ISSUES"
+  },
+  "findings": [
+    {
+      "id": "R1-1",
+      "dimension": "completeness",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "The third stated acceptance gap has no success criterion. The Problem Statement (line 11) lists 'no domain-qualified expert overlay review' as one of three blockers and Next Step 4 (line 80) assigns the reviewer to complete validation/review/annotation_template.csv, but Success Criteria (lines 62-69) never require a completed review, a named reviewer, or any per-field expert judgement. The slice could be declared successful with that blocker untouched.",
+      "remedy": "Add a success criterion for the filled validation/review/annotation_filled.csv with reviewer identity, per-field judgements and notes (per validation/review/README.md lines 18-28), or explicitly state that expert review is a separate external sign-off gate outside this slice."
+    },
+    {
+      "id": "R1-2",
+      "dimension": "completeness",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "No step produces the Al-Cu anchor area-fraction error required by Success Criteria line 66. ACCEPTANCE.md lines 54-57 and 129-134 require <=10% error on Al-Cu IDs 1-5 against an expert mask or point count; VALIDATION.md lines 15-17 and 264-269 say that anchor has no pixel masks; the only acquisition step (line 77) obtains Al-Zn XCT HandSeg pairs, and validation/mask_metrics/evaluate_masks.py lines 15-18 states that a pass there does not sign off the optical anchor. The annotation template header (validation/review/annotation_template.csv line 1) has automated area fraction but no point-count or reference-mask field, so nothing in the committed approach can compute anchor error.",
+      "remedy": "Specify how anchor ground truth will be obtained (for example, expert point counts for Al-Cu IDs 1-5 added to the review template with an owning field and reviewer), or revise the criterion to say the anchor error remains unmeasured and cannot be signed off in this slice."
+    },
+    {
+      "id": "R1-3",
+      "dimension": "consistency",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "The flag-versus-exclusion decision is simultaneously open and committed. Open Questions line 59 asks whether the five saturated background-variant runs get a stronger flag in analysis.py or a documented exclusion in VALIDATION.md, but Approach A line 41, Recommended Approach line 53 and Next Step 2 line 78 all commit to adding the stronger flag, while Success Criteria line 67 accepts either outcome. Labeling the contradiction an open question does not resolve it.",
+      "remedy": "Choose one branch as committed behavior and align Approach A, the Recommended Approach, Next Step 2 and Success Criteria; if exclusion remains an acceptable alternative, make the implementation steps conditional on an explicit decision with decision criteria."
+    },
+    {
+      "id": "R1-4",
+      "dimension": "clarity",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "The stronger merged/saturated flag has no decision rule. dendrite/analysis.py assess_quality (lines 148-189) flags only the current variant's area fraction >0.9 or feature count <=3. The five misses are labelled saturated fields whose Gaussian variants fall below that gate (validation/core_fixes/measurements.csv lines 52, 124, 136, 148: 0.366/300, 0.735/89, 0.539/200, 0.860/22), while ordinary fields under the same Gaussian variant produce comparable numbers (line 4: 0.224/218). Merely tightening a metric threshold cannot single out the five, and the design never says whether saturation is propagated from the baseline or labelled set, which signal gates variants, or how false positives are avoided.",
+      "remedy": "Document the exact inputs and rule for the stronger flag (for example, validation-side saturation propagated to all variants of that image, or a distinct quality_detail flag) and the synthetic test expectations in tests/test_analysis.py, including a non-saturated Gaussian control that must remain unflagged."
+    },
+    {
+      "id": "R1-5",
+      "dimension": "feasibility",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "Next Step 5 (line 81) files Approach B in TODOS.md, but no TODOS.md exists in the repository: a glob for **/TODOS.md returns no files. The step cites a nonexistent destination.",
+      "remedy": "Name an existing backlog file, or add creation of TODOS.md as an explicit step."
+    },
+    {
+      "id": "R1-6",
+      "dimension": "consistency",
+      "severity": "blocking",
+      "changed_text": null,
+      "problem": "Success Criteria line 68 fixes the suite at 'all 59 unit tests pass', but Next Step 2 commits to adding synthetic tests to tests/test_analysis.py. The suite currently has 59 test definitions across tests/, so after the committed addition the stated count is wrong and the verification target is ambiguous.",
+      "remedy": "State the criterion as 'the full unit-test suite passes, including the new flag tests', or supply the updated count after the new tests are specified."
+    },
+    {
+      "id": "R1-7",
+      "dimension": "consistency",
+      "severity": "minor",
+      "changed_text": null,
+      "problem": "The Approach B follow-up trigger is worded differently in two places: Open Questions line 60 asks whether to schedule it if neighbourhood instability is the only open criterion after sign-off, while Next Step 5 line 81 files it if neighbourhood stability remains unsigned after steps 1-4, which is before sign-off and regardless of other open criteria.",
+      "remedy": "Use a single, identical condition in the open question and the next step."
+    },
+    {
+      "id": "R1-8",
+      "dimension": "clarity",
+      "severity": "minor",
+      "changed_text": null,
+      "problem": "Approach A line 41 says to freeze the measurement pipeline, while Next Step 2 changes analysis.py and Success Criteria line 68 expects gates to keep nulling metrics. It is unclear whether the freeze permits flag and gating changes or forbids any edit to analysis.py.",
+      "remedy": "Define the freeze as covering segmentation and measurement math only, and explicitly allow quality-flag and gating changes."
+    },
+    {
+      "id": "R1-9",
+      "dimension": "completeness",
+      "severity": "minor",
+      "changed_text": null,
+      "problem": "Success Criteria line 64 requires at least eight evaluated slice/mask pairs, but the prescribed --limit 8 command only takes the first eight sorted pairs and succeeds with fewer: validation/mask_metrics/evaluate_masks.py lines 284-288 and 330-351 error only when zero pairs exist and return exit code 0 in all other cases.",
+      "remedy": "Add a check that at least eight pairs were actually evaluated before treating Next Step 1 as complete, and state what should happen if fewer pairs are available."
+    }
+  ],
+  "prior": []
+}
