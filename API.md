@@ -73,10 +73,12 @@ high-confidence scale bar is supplied.
 | `scale_bar_px` | text (number) | no | Measured scale-bar length in pixels. |
 | `scale_bar_confidence` | text | no | `high`, `low`, or `none` (case-insensitive). |
 | `bar_masked` | text (boolean) | no | `true`/`false`, also `1`/`0` or `yes`/`no`. |
+| `include_uncertainty` | text (boolean) | no | `true`/`false` (also `1`/`0`, `yes`/`no`, `on`/`off`). Opt in to the parameter-neighbourhood uncertainty run; default `false`. |
 
 The three calibration parts may also appear as keys in the JSON `settings`
 object; dedicated form parts win when both are present. Invalid calibration
-values return `400 invalid_calibration`.
+values return `400 invalid_calibration`, and an invalid `include_uncertainty`
+value returns `400 invalid_request`.
 
 Example settings part:
 
@@ -90,6 +92,12 @@ Example calibration parts (send as separate multipart text fields):
 scale_bar_px=275
 scale_bar_confidence=high
 bar_masked=true
+```
+
+To add the optional per-image sensitivity analysis, also send:
+
+```text
+include_uncertainty=true
 ```
 
 Response `202`:
@@ -148,7 +156,8 @@ Complete:
     "applied_threshold": 0.31,
     "quality_flags": ["bar_contamination"],
     "calibration_uncertainty_pct": 0.36,
-    "quality_detail": {"...": "..."}
+    "quality_detail": {"...": "..."},
+    "neighbourhood_uncertainty": null
   },
   "artifacts": {
     "overlay.png": "/api/jobs/9f2c.../artifacts/overlay.png",
@@ -159,6 +168,8 @@ Complete:
     "distributions.csv": "/api/jobs/9f2c.../artifacts/distributions.csv",
     "settings.json": "/api/jobs/9f2c.../artifacts/settings.json",
     "quality.json": "/api/jobs/9f2c.../artifacts/quality.json",
+    "uncertainty.json": "/api/jobs/9f2c.../artifacts/uncertainty.json",
+    "uncertainty.csv": "/api/jobs/9f2c.../artifacts/uncertainty.csv",
     "README.txt": "/api/jobs/9f2c.../artifacts/README.txt",
     "plots/area_fraction.png": "/api/jobs/9f2c.../artifacts/plots/area_fraction.png",
     "...": "..."
@@ -169,7 +180,9 @@ Complete:
 
 `artifacts` is a flat map of report-relative path to URL. This is the same file
 set bundled into the ZIP, so the UI can render plots and tables directly from
-one analysis run.
+one analysis run. `uncertainty.json` and `uncertainty.csv` appear only when
+`include_uncertainty=true` was submitted; otherwise `neighbourhood_uncertainty`
+is `null`.
 
 ### `GET /api/jobs/{id}/report`
 
@@ -200,6 +213,54 @@ if the installed core does not emit them, the server derives them from the
 calibration inputs and the result metrics using the rules above. The same
 resolution is used for the API result and every file in the report ZIP, so a
 `null` in the API matches a blank cell or withheld plot in the report.
+
+## Parameter-neighbourhood uncertainty
+
+Opting in with `include_uncertainty=true` re-runs segmentation over the declared
+parameter neighbourhood — background method/radius, smoothing, threshold offset
+and minimum feature size — in addition to the primary analysis. There are 11
+runs, so this is deliberately not part of every upload. The result field
+`neighbourhood_uncertainty` has this shape (abbreviated):
+
+```json
+{
+  "baseline_variant": "baseline",
+  "runs": [
+    {"variant": "baseline", "overrides": {}, "area_fraction": 0.198,
+     "feature_count": 12, "quality_flags": [], "calibration_uncertainty_pct": 0.36},
+    {"variant": "threshold_-0.05", "overrides": {"threshold_offset": -0.05},
+     "...": "..."}
+  ],
+  "metrics": {
+    "area_fraction": {
+      "median": 0.201, "q1": 0.19, "q3": 0.215, "min": 0.18, "max": 0.23,
+      "max_abs_relative_change": 0.054, "tolerance": 0.10,
+      "within_tolerance": true
+    },
+    "feature_count": {"...": "..."}
+  },
+  "flag_stability": {
+    "merged_saturated": {"runs_flagged": 0, "total_runs": 11, "stable": true},
+    "...": "..."
+  },
+  "unstable_variants": []
+}
+```
+
+`median`, `q1` and `q3` are the median and interquartile range of each metric
+over the 11 runs; `min`/`max` give its range. `max_abs_relative_change` is the
+largest relative change from the `baseline` run and is compared with
+`tolerance` (0.10 for area fraction, 0.20 for feature count);
+`unstable_variants` lists the variant names that exceeded it. These numbers are
+**sensitivity diagnostics**, not a confidence interval, a measurement error, or
+the probability that a segmentation is wrong.
+
+Quality gating is not applied to the diagnostic runs, so each run carries its
+own `quality_flags` and `calibration_uncertainty_pct`; `flag_stability` reports
+how often each flag appears across the neighbourhood. `uncertainty.json`
+contains this object verbatim, and `uncertainty.csv` flattens it into
+`section,name,detail,value` rows for the metadata, summary statistics, flag
+stability and per-variant values.
 
 ## Error codes
 
