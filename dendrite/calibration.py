@@ -20,6 +20,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .analysis import (
+    MERGED_AREA_FRACTION_THRESHOLD,
+    MERGED_FEATURE_COUNT_THRESHOLD,
+    derive_baseline_saturation,
+)
+
 CALIBRATION_KEYS = (
     "um_per_px",
     "scale_bar_px",
@@ -40,13 +46,11 @@ CALIBRATION_LOW_CONFIDENCE = "calibration_low_confidence"
 CONFIDENCES = ("high", "low", "none")
 
 # Presentation gates mirror ACCEPTANCE.md: a bar shorter than 50 px cannot
-# meet the 2% edge-reading tolerance, and a field with area fraction above
-# 0.9 or at most three features is treated as merged/saturated.
+# meet the 2% edge-reading tolerance. Merged/saturation thresholds have exactly
+# one source in analysis.derive_baseline_saturation.
 MIN_RELIABLE_BAR_PX = 50.0
 MAX_UM_PER_PX = 1_000_000.0
 MAX_SCALE_BAR_PX = 1_000_000.0
-MAX_AREA_FRACTION = 0.9
-MAX_FEATURES = 3
 
 # Metrics suppressed outright on merged/saturated fields (px *and* um forms).
 MORPHOLOGY_METRIC_KEYS = (
@@ -215,13 +219,7 @@ def derive_quality_flags(
         flags.append(BAR_CONTAMINATION)
 
     values = metrics or {}
-    area_fraction = _finite_float(
-        values.get("dendrite_area_fraction"), "dendrite_area_fraction"
-    )
-    feature_count = _finite_float(values.get("feature_count"), "feature_count")
-    if (area_fraction is not None and area_fraction > MAX_AREA_FRACTION) or (
-        feature_count is not None and feature_count <= MAX_FEATURES
-    ):
+    if derive_baseline_saturation(values):
         flags.append(MERGED_SATURATED)
 
     return flags
@@ -245,18 +243,26 @@ def _fallback_quality_detail(
         "calibration_uncertainty_pct": uncertainty_pct,
         "thresholds": {
             "min_reliable_bar_px": MIN_RELIABLE_BAR_PX,
-            "max_area_fraction": MAX_AREA_FRACTION,
-            "max_features": MAX_FEATURES,
+            "max_area_fraction": MERGED_AREA_FRACTION_THRESHOLD,
+            "max_features": MERGED_FEATURE_COUNT_THRESHOLD,
         },
         "flags": list(flags),
     }
+
+
+def _detail_suppresses_morphology(detail: Mapping[str, Any]) -> bool:
+    """Recognize saturation recorded in core detail even without top-level flags."""
+    if detail.get("propagated_saturation") is True:
+        return True
+    reason = detail.get("saturation_reason")
+    return bool(reason) and str(reason) != "none"
 
 
 @dataclass(frozen=True)
 class QualityView:
     """Resolved quality metadata and the resulting publish gates."""
 
-    flags: list[str]
+    flags: list[str] | None
     uncertainty_pct: float | None
     detail: dict[str, Any]
     suppress_morphology: bool
@@ -280,9 +286,15 @@ def quality_view(
 
     raw_flags = getattr(result, "quality_flags", None)
     if isinstance(raw_flags, (list, tuple, set)):
-        flags = [str(flag) for flag in raw_flags]
-    elif raw_flags is None:
+        flags: list[str] | None = [str(flag) for flag in raw_flags]
+    elif not hasattr(result, "quality_flags"):
+        # Older core: derive every flag from the inputs it could not emit.
         flags = derive_quality_flags(cal, metrics)
+    elif raw_flags is None:
+        # The current core uses None to mean "no calibration was supplied".
+        # Keep that contract in the API/report; presentation calibration still
+        # produces fallback flags when the caller supplied any.
+        flags = derive_quality_flags(cal, metrics) if cal else None
     else:
         flags = [str(raw_flags)]
 
@@ -298,13 +310,22 @@ def quality_view(
     if isinstance(raw_detail, Mapping):
         detail = dict(raw_detail)
     else:
-        detail = _fallback_quality_detail(cal, flags, uncertainty_pct)
+        detail = _fallback_quality_detail(cal, flags or [], uncertainty_pct)
 
+    active_flags = flags or []
     confidence = str(cal.get("scale_bar_confidence", "none")).lower()
     withhold_physical = (
-        CALIBRATION_LOW_CONFIDENCE in flags or confidence == "none"
+        CALIBRATION_LOW_CONFIDENCE in active_flags
+        or confidence == "none"
+        or bool(detail.get("physical_units_withheld"))
     )
-    suppress_morphology = MERGED_SATURATED in flags
+    # Saturation shown in quality_detail gates morphology even when the core
+    # deliberately left quality_flags null because calibration was absent.
+    suppress_morphology = (
+        MERGED_SATURATED in active_flags
+        or derive_baseline_saturation(metrics)
+        or _detail_suppresses_morphology(detail)
+    )
 
     return QualityView(
         flags=flags,
@@ -403,7 +424,7 @@ def apply_quality_gates(payload: dict[str, Any], view: QualityView) -> dict[str,
         gated["features"] = gated_features(gated["features"], view)
     if "distributions" in gated and isinstance(gated["distributions"], Mapping):
         gated["distributions"] = gated_distributions(gated["distributions"], view)
-    gated["quality_flags"] = list(view.flags)
+    gated["quality_flags"] = None if view.flags is None else list(view.flags)
     gated["calibration_uncertainty_pct"] = view.uncertainty_pct
     gated["quality_detail"] = json_safe(view.detail)
     return gated

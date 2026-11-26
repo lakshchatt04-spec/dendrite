@@ -305,7 +305,7 @@ def _spacing_plot(result: AnalysisResult, view: QualityView) -> bytes:
 
 def _quality_json(result: AnalysisResult, view: QualityView) -> bytes:
     payload = {
-        "quality_flags": list(view.flags),
+        "quality_flags": None if view.flags is None else list(view.flags),
         "calibration_uncertainty_pct": view.uncertainty_pct,
         "quality_detail": json_safe(view.detail),
         "gating": {

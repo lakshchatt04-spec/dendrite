@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
 import threading
 import time
@@ -13,7 +15,9 @@ import numpy as np
 
 import dendrite.server as server_module
 from dendrite.analysis import analyze_image as core_analyze_image
+from dendrite.analysis import to_png_bytes
 from dendrite.calibration import (
+    MORPHOLOGY_METRIC_KEYS,
     apply_quality_gates,
     calibration_uncertainty_pct,
     gated_features,
@@ -22,6 +26,7 @@ from dendrite.calibration import (
     quality_view,
     validate_calibration,
 )
+from dendrite.sample import synthetic_core_array
 from dendrite.server import DendriteHandler, _json_safe, sample_png
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -167,6 +172,51 @@ class CalibrationContractTests(unittest.TestCase):
         self.assertFalse(view.withhold_physical)
 
 
+    def test_quality_view_inherits_suppression_without_calibration(self) -> None:
+        class Result:
+            quality_flags = None
+            calibration_uncertainty_pct = None
+            quality_detail = {
+                "source": "analysis",
+                "propagated_saturation": True,
+                "saturation_reason": "propagated_saturation",
+                "physical_units_withheld": True,
+                "suppressed_fields": {
+                    "metrics": list(MORPHOLOGY_METRIC_KEYS),
+                    "features": [],
+                    "distributions": [],
+                },
+            }
+            metrics = {
+                "dendrite_area_fraction": 0.2,
+                "feature_count": 100,
+                "branch_width": {"mean_px": 8.0, "mean_um": 4.0},
+                "image_area_um2": 100.0,
+            }
+            features: list[dict[str, object]] = []
+            distributions: dict[str, object] = {}
+
+        view = quality_view(Result())
+        self.assertIsNone(view.flags)
+        self.assertTrue(view.suppress_morphology)
+        self.assertTrue(view.withhold_physical)
+        self.assertTrue(view.detail["propagated_saturation"])
+
+        gated = apply_quality_gates(
+            {
+                "metrics": Result.metrics,
+                "features": Result.features,
+                "distributions": Result.distributions,
+            },
+            view,
+        )
+        self.assertIsNone(gated["quality_flags"])
+        self.assertTrue(
+            all(value is None for value in gated["metrics"]["branch_width"].values())
+        )
+        self.assertIsNone(gated["metrics"]["image_area_um2"])
+
+
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -289,9 +339,14 @@ class ServerTests(unittest.TestCase):
         self.assertIn("text/csv", csv_headers["Content-Type"])
         self.assertIn("charset=utf-8", csv_headers["Content-Type"])
 
-    def submit_job(self, fields: dict[str, str]) -> dict:
+    def submit_job(
+        self, fields: dict[str, str], image_bytes: bytes | None = None
+    ) -> dict:
         body, content_type = multipart_body(
-            fields, "image", "sample.png", sample_png(seed=3)
+            fields,
+            "image",
+            "sample.png",
+            sample_png(seed=3) if image_bytes is None else image_bytes,
         )
         raw, _ = self.post("/api/analyze", body, content_type)
         return self.wait_for_job(json.loads(raw)["status_url"])
@@ -391,6 +446,102 @@ class ServerTests(unittest.TestCase):
 
         artifact = json.loads(self.get(job["artifacts"]["uncertainty.json"])[0])
         self.assertEqual(artifact["metrics"]["area_fraction"]["median"], area["median"])
+
+    def test_uncertainty_detail_reaches_payload_and_artifacts(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=3, cols=3, spacing=32, radius=6
+        )
+        image_bytes = to_png_bytes(image)
+        settings = {"background_method": "rolling_ball", "min_feature_size_px": 20}
+
+        flagged = self.submit_job(
+            {
+                "settings": json.dumps(settings),
+                "include_uncertainty": "true",
+            },
+            image_bytes,
+        )
+        detail = flagged["result"]["quality_detail"]
+        self.assertTrue(detail["unstable_feature_count"])
+        self.assertEqual(
+            detail["unstable_feature_count_max_abs_relative_change"], 1.0
+        )
+
+        quality = json.loads(self.get(flagged["artifacts"]["quality.json"])[0])
+        self.assertTrue(quality["quality_detail"]["unstable_feature_count"])
+        summary = dict(
+            (row[0], row[1] if len(row) > 1 else "")
+            for row in csv.reader(
+                io.StringIO(self.get(flagged["artifacts"]["summary.csv"])[0].decode())
+            )
+        )
+        self.assertEqual(summary["quality_detail.unstable_feature_count"], "True")
+        self.assertEqual(
+            summary["quality_detail.unstable_feature_count_max_abs_relative_change"],
+            "1.0",
+        )
+
+        # A subsequent job without opt-in must not inherit the diagnostic.
+        plain = self.submit_job({"settings": json.dumps(settings)}, image_bytes)
+        self.assertNotIn("unstable_feature_count", plain["result"]["quality_detail"])
+        plain_quality = json.loads(self.get(plain["artifacts"]["quality.json"])[0])
+        self.assertNotIn(
+            "unstable_feature_count", plain_quality["quality_detail"]
+        )
+        plain_summary = dict(
+            (row[0], row[1] if len(row) > 1 else "")
+            for row in csv.reader(
+                io.StringIO(self.get(plain["artifacts"]["summary.csv"])[0].decode())
+            )
+        )
+        self.assertNotIn("quality_detail.unstable_feature_count", plain_summary)
+
+    def test_no_calibration_inherited_saturation_gates_api_and_report(self) -> None:
+        server_module._supported_calibration_kwargs()
+
+        def analyze_with_inherited(image: bytes, **overrides: object) -> object:
+            overrides.pop("baseline_saturation", None)
+            return core_analyze_image(image, baseline_saturation=True, **overrides)
+
+        with patch.object(server_module, "analyze_image", analyze_with_inherited):
+            job = self.submit_job({})
+
+        result = job["result"]
+        self.assertIsNone(result["quality_flags"])
+        detail = result["quality_detail"]
+        self.assertTrue(detail["propagated_saturation"])
+        self.assertEqual(detail["saturation_reason"], "propagated_saturation")
+        for key in MORPHOLOGY_METRIC_KEYS:
+            value = result["metrics"][key]
+            self.assertTrue(
+                all(item is None for item in value.values())
+                if isinstance(value, dict)
+                else value is None,
+                key,
+            )
+        self.assertIsNone(result["metrics"]["image_area_um2"])
+
+        quality = json.loads(self.get(job["artifacts"]["quality.json"])[0])
+        self.assertIsNone(quality["quality_flags"])
+        self.assertTrue(quality["gating"]["suppress_morphology"])
+        self.assertTrue(quality["gating"]["withhold_physical_units"])
+        self.assertTrue(quality["quality_detail"]["propagated_saturation"])
+
+        summary = dict(
+            (row[0], row[1] if len(row) > 1 else "")
+            for row in csv.reader(
+                io.StringIO(self.get(job["artifacts"]["summary.csv"])[0].decode())
+            )
+        )
+        for key in (
+            "branch_width.mean_px",
+            "matrix_gap_width.mean_px",
+            "nearest_core_spacing.mean_px",
+            "voronoi_core_spacing.mean_px",
+            "density_pdas_px",
+            "image_area_um2",
+        ):
+            self.assertEqual(summary[key], "", key)
 
     def test_invalid_include_uncertainty_returns_documented_error(self) -> None:
         body, content_type = multipart_body(

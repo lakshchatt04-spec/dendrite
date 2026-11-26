@@ -4,6 +4,7 @@ import copy
 import io
 import math
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -165,14 +166,24 @@ def derive_baseline_saturation(result: Any) -> bool:
     """Derive the inherited saturation label from one baseline result.
 
     This is the single source of the signed-off threshold rule. It accepts an
-    ``AnalysisResult`` or a metrics mapping so harnesses can call it on the
-    first-pass result without duplicating the derivation.
+    ``AnalysisResult`` or a metrics mapping so harnesses and presentation gates
+    can call it without duplicating the derivation. Missing metrics count as
+    "not saturated" so partial fallback payloads stay usable.
     """
     metrics = getattr(result, "metrics", result)
-    return bool(
-        metrics["dendrite_area_fraction"] > MERGED_AREA_FRACTION_THRESHOLD
-        or metrics["feature_count"] <= MERGED_FEATURE_COUNT_THRESHOLD
+    if not isinstance(metrics, Mapping):
+        raise TypeError("derive_baseline_saturation expects an AnalysisResult or metrics mapping")
+    area_fraction = metrics.get("dendrite_area_fraction")
+    feature_count = metrics.get("feature_count")
+    area_above = (
+        area_fraction is not None
+        and float(area_fraction) > MERGED_AREA_FRACTION_THRESHOLD
     )
+    count_at_or_below = (
+        feature_count is not None
+        and float(feature_count) <= MERGED_FEATURE_COUNT_THRESHOLD
+    )
+    return bool(area_above or count_at_or_below)
 
 
 def _is_physical_field(name: str) -> bool:
@@ -187,6 +198,7 @@ def assess_quality(
     scale_bar_px: float,
     scale_bar_confidence: str,
     bar_masked: bool,
+    baseline_saturation: bool | None = None,
 ) -> tuple[list[str], float | None, dict[str, Any]]:
     """Compute the shared quality flags, calibration uncertainty, and detail.
 
@@ -205,6 +217,8 @@ def assess_quality(
         "scale_bar_px": float(scale_bar_px) if scale_bar_px > 0 else None,
         "scale_bar_confidence": str(scale_bar_confidence),
         "bar_masked": bool(bar_masked),
+        "propagated_saturation": baseline_saturation is True,
+        "saturation_reason": "none",
         "suppressed_metrics": [],
         "suppressed_fields": {
             "metrics": [],
@@ -214,13 +228,24 @@ def assess_quality(
         "physical_units_withheld": False,
     }
 
+    criteria_metrics = {
+        "dendrite_area_fraction": area_fraction,
+        "feature_count": feature_count,
+    }
     areas_above = area_fraction > MERGED_AREA_FRACTION_THRESHOLD
     features_at_or_below = feature_count <= MERGED_FEATURE_COUNT_THRESHOLD
+    direct_saturation = derive_baseline_saturation(criteria_metrics)
+    inherited_saturation = baseline_saturation is True
     detail["merged_criteria"] = {
         "area_fraction_above": bool(areas_above),
         "feature_count_at_or_below": bool(features_at_or_below),
+        "inherited_saturation": inherited_saturation,
     }
-    if areas_above or features_at_or_below:
+    if direct_saturation:
+        detail["saturation_reason"] = "direct_threshold"
+    elif inherited_saturation:
+        detail["saturation_reason"] = "propagated_saturation"
+    if direct_saturation or inherited_saturation:
         flags.append("merged_saturated")
         detail["suppressed_metrics"] = list(SUPPRESSED_MORPHOLOGY_METRICS)
         detail["suppressed_fields"]["metrics"] = list(SUPPRESSED_MORPHOLOGY_METRICS)
@@ -1023,6 +1048,7 @@ def analyze_image(
         scale_bar_px=float(settings["scale_bar_px"]),
         scale_bar_confidence=str(settings["scale_bar_confidence"]),
         bar_masked=bool(settings["bar_masked"]),
+        baseline_saturation=baseline_saturation,
     )
     quality_detail["threshold_offset_basis"] = "otsu_class_contrast"
     quality_detail["threshold_scale"] = float(threshold_scale)
@@ -1061,19 +1087,32 @@ def analyze_image(
 
 def neighbourhood_stability(
     image: str | os.PathLike[str] | bytes | bytearray | Image.Image | np.ndarray,
+    *,
+    primary_result: AnalysisResult | None = None,
+    baseline_saturation: bool | None = None,
     **base_settings: Any,
 ) -> dict[str, Any]:
     """Run the declared parameter neighbourhood and summarise its stability.
 
     This is deliberately a separate, opt-in call: it re-runs segmentation once
     per variant, so it is meant for validation and for an explicit "show me the
-    uncertainty" action, not for every upload.
+    uncertainty" action, not for every upload. When ``primary_result`` is
+    supplied, feature-count instability is written onto its ``quality_detail``
+    before the caller applies presentation gates. The same inherited saturation
+    label is passed to every variant.
     """
+    if baseline_saturation is None and primary_result is not None:
+        baseline_saturation = derive_baseline_saturation(primary_result)
+
     runs: list[dict[str, Any]] = []
     for name, overrides in STABILITY_NEIGHBOURHOOD:
         settings = dict(base_settings)
         settings.update(overrides)
-        result = analyze_image(image, **settings)
+        result = analyze_image(
+            image,
+            baseline_saturation=baseline_saturation,
+            **settings,
+        )
         runs.append(
             {
                 "variant": name,
@@ -1112,6 +1151,18 @@ def neighbourhood_stability(
         for run, change in zip(runs[1:], changes[1:]):
             if np.isfinite(change) and abs(change) > tolerance:
                 unstable_variants.add(run["variant"])
+
+    detail = getattr(primary_result, "quality_detail", None)
+    if primary_result is not None and isinstance(detail, dict):
+        feature_stats = metrics["feature_count"]
+        max_change = feature_stats["max_abs_relative_change"]
+        tolerance = feature_stats["tolerance"]
+        if max_change is not None and max_change > tolerance:
+            detail["unstable_feature_count"] = True
+            detail["unstable_feature_count_max_abs_relative_change"] = float(max_change)
+        else:
+            detail.pop("unstable_feature_count", None)
+            detail.pop("unstable_feature_count_max_abs_relative_change", None)
 
     flag_stability: dict[str, Any] = {}
     for flag in QUALITY_FLAG_NAMES:

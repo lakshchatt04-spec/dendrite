@@ -280,17 +280,20 @@ def _process_job(
             JOBS[job_id]["status"] = "running"
 
         inputs = calibration or {}
-        result = analyze_image(
-            image_bytes, **analysis_settings_with_calibration(settings, inputs)
-        )
-        view = quality_view(result, inputs)
+        analysis_settings = analysis_settings_with_calibration(settings, inputs)
+        result = analyze_image(image_bytes, **analysis_settings)
+        # Stability writes diagnostics onto the primary result, so it must run
+        # before quality_view snapshots the detail used by API and reports.
         uncertainty = (
             neighbourhood_stability(
-                image_bytes, **analysis_settings_with_calibration(settings, inputs)
+                image_bytes,
+                primary_result=result,
+                **analysis_settings,
             )
             if include_uncertainty
             else None
         )
+        view = quality_view(result, inputs)
         result_payload = apply_quality_gates(result.to_dict(), view)
         result_payload["neighbourhood_uncertainty"] = uncertainty
         files = build_report_files(result, quality=view, uncertainty=uncertainty)

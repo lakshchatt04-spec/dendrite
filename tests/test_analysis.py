@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -10,6 +11,7 @@ import json
 from dendrite.analysis import (
     BASELINE_SATURATION_INVALID,
     DEFAULTS,
+    SUPPRESSED_MORPHOLOGY_METRICS,
     VALIDATED_PRESET,
     analyze_image,
     derive_baseline_saturation,
@@ -529,6 +531,147 @@ class BaselineSaturationTests(unittest.TestCase):
         self.assertEqual(len(rendered), 120)
         self.assertTrue(rendered.endswith("..."))
         self.assertLess(rendered.count("x"), 120)
+
+
+class SaturationPropagationTests(unittest.TestCase):
+    def _control_image(self) -> np.ndarray:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=4, cols=4, spacing=28, radius=10
+        )
+        return image
+
+    def _calibrated_gaussian_settings(self) -> dict[str, object]:
+        return {
+            "background_method": "gaussian",
+            "min_feature_size_px": 20,
+            "um_per_px": 0.5,
+            "scale_bar_px": 100,
+            "scale_bar_confidence": "high",
+            "bar_masked": True,
+        }
+
+    def test_inherited_saturation_flags_non_saturated_variant(self) -> None:
+        result = analyze_image(
+            self._control_image(),
+            **self._calibrated_gaussian_settings(),
+            baseline_saturation=True,
+        )
+        self.assertFalse(derive_baseline_saturation(result))
+        self.assertIn("merged_saturated", result.quality_flags)
+        self.assertTrue(result.quality_detail["propagated_saturation"])
+        self.assertEqual(
+            result.quality_detail["saturation_reason"], "propagated_saturation"
+        )
+        self.assertEqual(
+            result.quality_detail["suppressed_fields"]["metrics"],
+            list(SUPPRESSED_MORPHOLOGY_METRICS),
+        )
+        gated = result.gated_dict()
+        for key in SUPPRESSED_MORPHOLOGY_METRICS:
+            value = gated["metrics"][key]
+            self.assertTrue(
+                all(item is None for item in value.values())
+                if isinstance(value, dict)
+                else value is None,
+                key,
+            )
+
+    def test_non_saturated_control_stays_unflagged(self) -> None:
+        result = analyze_image(
+            self._control_image(),
+            **self._calibrated_gaussian_settings(),
+            baseline_saturation=False,
+        )
+        self.assertNotIn("merged_saturated", result.quality_flags)
+        self.assertFalse(result.quality_detail["propagated_saturation"])
+        self.assertEqual(result.quality_detail["saturation_reason"], "none")
+        self.assertEqual(
+            result.quality_detail["suppressed_fields"]["metrics"], []
+        )
+
+    def test_direct_threshold_takes_precedence_over_inherited_label(self) -> None:
+        image = np.full((96, 96), 0.9, dtype=np.float32)
+        image[40:48, 40:48] = 0.1
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=1,
+            um_per_px=0.5,
+            scale_bar_px=100,
+            scale_bar_confidence="high",
+            bar_masked=True,
+            baseline_saturation=True,
+        )
+        self.assertTrue(derive_baseline_saturation(result))
+        self.assertIn("merged_saturated", result.quality_flags)
+        self.assertEqual(result.quality_detail["saturation_reason"], "direct_threshold")
+
+    def test_no_calibration_keeps_flags_null_but_gates_inherited_saturation(self) -> None:
+        result = analyze_image(
+            self._control_image(),
+            background_method="gaussian",
+            min_feature_size_px=20,
+            baseline_saturation=True,
+        )
+        self.assertIsNone(result.quality_flags)
+        self.assertTrue(result.quality_detail["physical_units_withheld"])
+        self.assertTrue(result.quality_detail["propagated_saturation"])
+        self.assertEqual(
+            result.quality_detail["saturation_reason"], "propagated_saturation"
+        )
+        gated = result.gated_dict()
+        for key in SUPPRESSED_MORPHOLOGY_METRICS:
+            value = gated["metrics"][key]
+            self.assertTrue(
+                all(item is None for item in value.values())
+                if isinstance(value, dict)
+                else value is None,
+                key,
+            )
+        for key in ("dendrite_area_um2", "image_area_um2", "density_pdas_um"):
+            self.assertIsNone(gated["metrics"][key], key)
+
+
+class StabilityPropagationTests(unittest.TestCase):
+    def test_unstable_feature_count_lands_on_primary_result(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=3, cols=3, spacing=32, radius=6
+        )
+        settings = {"background_method": "rolling_ball", "min_feature_size_px": 20}
+        result = analyze_image(image, **settings)
+        self.assertNotIn("unstable_feature_count", result.quality_detail)
+
+        summary = neighbourhood_stability(image, primary_result=result, **settings)
+        stats = summary["metrics"]["feature_count"]
+        self.assertGreater(stats["max_abs_relative_change"], stats["tolerance"])
+        self.assertTrue(result.quality_detail["unstable_feature_count"])
+        self.assertAlmostEqual(
+            result.quality_detail["unstable_feature_count_max_abs_relative_change"],
+            stats["max_abs_relative_change"],
+        )
+
+    def test_derived_label_reaches_every_variant(self) -> None:
+        primary = SimpleNamespace(
+            metrics={"dendrite_area_fraction": 0.98, "feature_count": 2},
+            quality_detail={},
+        )
+
+        def fake_analyze(image: object, **kwargs: object) -> SimpleNamespace:
+            self.assertIs(kwargs.get("baseline_saturation"), True)
+            return SimpleNamespace(
+                metrics={"dendrite_area_fraction": 0.2, "feature_count": 100},
+                quality_flags=[],
+                calibration_uncertainty_pct=None,
+            )
+
+        with patch("dendrite.analysis.analyze_image", side_effect=fake_analyze) as mocked:
+            neighbourhood_stability(
+                np.zeros((8, 8), dtype=np.float32),
+                primary_result=primary,
+                background_method="none",
+            )
+        self.assertEqual(mocked.call_count, 11)
+        self.assertNotIn("unstable_feature_count", primary.quality_detail)
 
 
 if __name__ == "__main__":
