@@ -6,3 +6,4 @@ venv/
 reports/
 data/
 validation/overlays/
+validation/mask_metrics/output/

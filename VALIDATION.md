@@ -255,7 +255,9 @@ Use these as measured boundaries, not as universal scientific constants:
 - No pixel-level ground truth: segmentation accuracy, Dice, IoU, and
   area-fraction error are unmeasured on this dataset.
 - The labelled MDF/XCT backup (`10.18126/cxf3-hrum`) is still required for
-  mask-based accuracy checks.
+  mask-based accuracy checks. The evaluator is ready in
+  `validation/mask_metrics/` (see its README); it has synthetic tests but no
+  real-image result until MDF/Globus access is completed.
 - Folder labels contain noise, and the curated sample is small and biased
   toward recognisable dendritic alloys. Expanded cross-alloy groups are
   descriptive only: Cu–Ni lacks clean controls and Cu–Sn positives are
