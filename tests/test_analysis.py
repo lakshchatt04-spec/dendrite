@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 import json
 
 from dendrite.analysis import (
+    BASELINE_SATURATION_INVALID,
     DEFAULTS,
     VALIDATED_PRESET,
     analyze_image,
+    derive_baseline_saturation,
     neighbourhood_stability,
     validate_settings,
 )
@@ -448,6 +451,84 @@ class StabilityTests(unittest.TestCase):
         self.assertEqual(
             summary["runs"][0]["quality_flags"], []
         )
+
+
+class BaselineSaturationTests(unittest.TestCase):
+    def _saturated_image(self) -> np.ndarray:
+        image = np.full((96, 96), 0.9, dtype=np.float32)
+        image[40:48, 40:48] = 0.1
+        return image
+
+    def test_derive_baseline_saturation_from_area_and_count(self) -> None:
+        saturated = analyze_image(
+            self._saturated_image(),
+            background_method="none",
+            min_feature_size_px=1,
+        )
+        self.assertTrue(derive_baseline_saturation(saturated))
+        self.assertTrue(derive_baseline_saturation(saturated.metrics))
+
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=4, cols=4, spacing=28, radius=10
+        )
+        clean = analyze_image(
+            image, background_method="none", min_feature_size_px=20
+        )
+        self.assertFalse(derive_baseline_saturation(clean))
+
+        low_count_image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=1, cols=2, spacing=64, radius=6
+        )
+        low_count = analyze_image(
+            low_count_image, background_method="none", min_feature_size_px=20
+        )
+        self.assertEqual(low_count.metrics["feature_count"], 2)
+        self.assertTrue(derive_baseline_saturation(low_count))
+
+    def test_explicit_label_is_not_an_analysis_setting(self) -> None:
+        image, _, _ = synthetic_core_array(
+            shape=(128, 128), rows=4, cols=4, spacing=28, radius=10
+        )
+        result = analyze_image(
+            image,
+            background_method="none",
+            min_feature_size_px=20,
+            baseline_saturation=True,
+        )
+        self.assertNotIn("baseline_saturation", result.settings)
+        self.assertNotIn("baseline_saturation", result.to_dict()["settings"])
+        with self.assertRaises(ValueError):
+            validate_settings({"baseline_saturation": True})
+
+    def test_invalid_values_raise_documented_type_error_before_segmentation(self) -> None:
+        for value in (0, 1, "true", np.bool_(True), "None", [], {}):
+            with self.subTest(value=value):
+                with patch("dendrite.analysis.load_image") as load_image:
+                    with self.assertRaises(TypeError) as context:
+                        analyze_image(
+                            np.zeros((8, 8), dtype=np.float32),
+                            baseline_saturation=value,
+                        )
+                load_image.assert_not_called()
+                message = str(context.exception)
+                self.assertIn(BASELINE_SATURATION_INVALID, message)
+                self.assertIn("analyze_image baseline_saturation", message)
+                self.assertIn("None, True, or False", message)
+                self.assertIn(f"received {value!r}", message)
+                self.assertIn("baseline_saturation=None", message)
+                self.assertIn("API.md#baseline_saturation", message)
+
+    def test_invalid_repr_is_bounded(self) -> None:
+        with patch("dendrite.analysis.load_image"):
+            with self.assertRaises(TypeError) as context:
+                analyze_image(
+                    np.zeros((8, 8), dtype=np.float32),
+                    baseline_saturation="x" * 300,
+                )
+        rendered = str(context.exception).split("received ", 1)[1].split("; fix:", 1)[0]
+        self.assertEqual(len(rendered), 120)
+        self.assertTrue(rendered.endswith("..."))
+        self.assertLess(rendered.count("x"), 120)
 
 
 if __name__ == "__main__":

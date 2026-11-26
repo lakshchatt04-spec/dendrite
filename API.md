@@ -198,6 +198,30 @@ Returns `application/zip` with
 `Content-Disposition: attachment; filename="<source>_dendrite_report.zip"`.
 Before completion this returns `409`.
 
+<a id="baseline_saturation"></a>
+### `baseline_saturation` (Python SDK only)
+
+`analyze_image` accepts an explicit tri-state keyword:
+
+| Value | Meaning |
+| --- | --- |
+| `None` (default) | No inherited label; existing per-variant area/count thresholds decide saturation. |
+| `False` | Caller labelled the baseline non-saturated; existing per-variant thresholds still apply. |
+| `True` | Caller labelled the baseline saturated; every variant inherits `merged_saturated` and its gating. |
+
+This is deliberately **not** an HTTP form field or a key in the JSON `settings`
+part. Submitting `baseline_saturation` through `/api/analyze` returns
+`400 invalid_settings`. Validation harnesses derive the label once from the
+first-pass baseline with `derive_baseline_saturation(result)`, then pass it
+explicitly to every variant. The keyword is validated before image loading by
+identity, so `0`, `1`, `"true"` and `numpy.bool_(True)` are rejected rather than
+coerced.
+
+An invalid Python value raises `TypeError` before segmentation. Its message
+carries the stable code `BASELINE_SATURATION_INVALID`, the operation, a bounded
+(~120 character) repr of the actual value, the allowed values, a safe first-line
+fix, and this link (`API.md#baseline_saturation`).
+
 ## Quality gates
 
 `result.quality_flags` is a list of strings. Clients should render every flag

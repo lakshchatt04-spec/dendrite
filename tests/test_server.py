@@ -343,6 +343,26 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result["calibration_uncertainty_pct"], 1.0)
         self.assertIsNotNone(result["metrics"]["image_area_um2"])
 
+    def test_baseline_saturation_is_not_an_http_field(self) -> None:
+        body, content_type = multipart_body(
+            {"settings": json.dumps({"baseline_saturation": True})},
+            "image",
+            "sample.png",
+            sample_png(seed=3),
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as context:
+            urlopen(request)
+        self.assertEqual(context.exception.code, 400)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "invalid_settings")
+        context.exception.close()
+
     def test_neighbourhood_uncertainty_is_opt_in(self) -> None:
         job = self.submit_job({})
         self.assertIsNone(job["result"]["neighbourhood_uncertainty"])

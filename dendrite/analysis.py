@@ -30,6 +30,7 @@ MAX_SCALE_BAR_PX = 1_000_000.0
 # branch width, matrix gap, and spacing are artifacts of the merged mask.
 MERGED_AREA_FRACTION_THRESHOLD = 0.9
 MERGED_FEATURE_COUNT_THRESHOLD = 3
+BASELINE_SATURATION_INVALID = "BASELINE_SATURATION_INVALID"
 # A +/- 1 px edge reading on a bar of L px gives ~100/L % calibration error;
 # a 50 px bar is therefore the shortest one meeting the 2% tolerance.
 MIN_CALIBRATION_BAR_PX = 50.0
@@ -138,6 +139,40 @@ def _bounded_int(value: Any, name: str, low: int, high: int) -> int:
     if number != int(number):
         raise ValueError(f"{name} must be an integer")
     return int(number)
+
+
+def _bounded_repr(value: Any, limit: int = 120) -> str:
+    """Render one caller value without letting a hostile repr flood the log."""
+    rendered = repr(value)
+    if len(rendered) <= limit:
+        return rendered
+    return rendered[: limit - 3] + "..."
+
+
+def _validate_baseline_saturation(value: Any) -> bool | None:
+    """Accept only the explicit tri-state label, with no truthiness coercion."""
+    if value is None or value is True or value is False:
+        return value
+    raise TypeError(
+        f"{BASELINE_SATURATION_INVALID}: analyze_image baseline_saturation must "
+        f"be None, True, or False; received {_bounded_repr(value)}; fix: pass "
+        "baseline_saturation=None to derive it from the baseline; see "
+        "API.md#baseline_saturation"
+    )
+
+
+def derive_baseline_saturation(result: Any) -> bool:
+    """Derive the inherited saturation label from one baseline result.
+
+    This is the single source of the signed-off threshold rule. It accepts an
+    ``AnalysisResult`` or a metrics mapping so harnesses can call it on the
+    first-pass result without duplicating the derivation.
+    """
+    metrics = getattr(result, "metrics", result)
+    return bool(
+        metrics["dendrite_area_fraction"] > MERGED_AREA_FRACTION_THRESHOLD
+        or metrics["feature_count"] <= MERGED_FEATURE_COUNT_THRESHOLD
+    )
 
 
 def _is_physical_field(name: str) -> bool:
@@ -788,9 +823,16 @@ def validate_settings(overrides: dict[str, Any] | None = None) -> dict[str, Any]
 
 def analyze_image(
     image: str | os.PathLike[str] | bytes | bytearray | Image.Image | np.ndarray,
+    *,
+    baseline_saturation: bool | None = None,
     **overrides: Any,
 ) -> AnalysisResult:
-    """Segment a dendrite image and compute area, branch, gap, and spacing metrics."""
+    """Segment a dendrite image and compute area, branch, gap, and spacing metrics.
+
+    ``baseline_saturation`` is an explicit Python-only diagnostic label. It is
+    validated before image loading and never becomes an analysis setting.
+    """
+    baseline_saturation = _validate_baseline_saturation(baseline_saturation)
     settings = _validate_settings(overrides)
     gray = load_image(image)
 
