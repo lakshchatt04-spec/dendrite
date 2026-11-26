@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import re
 import subprocess
 import sys
@@ -54,6 +55,13 @@ TOLERANCES = {
     "area_fraction_relative_error": 0.10,
 }
 TARGETS = {"dice": 0.95, "iou": 0.90}
+SIGNOFF_METRICS = (
+    "dice",
+    "iou",
+    "boundary_mean_px",
+    "area_fraction_relative_error",
+)
+MIN_SIGNOFF_PAIRS = 8
 
 
 def _normalise_stem(stem: str) -> str:
@@ -258,6 +266,161 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
                     value = "true" if value else "false"
                 prepared[key] = value
             writer.writerow(prepared)
+
+
+def _signoff_number(value: Any) -> float | None:
+    """Return a finite float, or None for blank/non-numeric/non-finite cells."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _signoff_count(value: Any) -> int | None:
+    number = _signoff_number(value)
+    if number is None or number < 0 or not number.is_integer():
+        return None
+    return int(number)
+
+
+def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
+    """Read the mask artifacts and report whether the documented gate passes.
+
+    This helper never writes artifacts and never changes the CLI exit status.
+    Sign-off is blocked unless at least eight pairs were evaluated, every
+    selected pair was evaluated, no pair carries an ``error``, and every
+    required metric is present as a finite number on every row.
+    """
+    output = Path(output_dir)
+    summary_path = output / "summary.json"
+    measurements_path = output / "measurements.csv"
+    problems: list[dict[str, str]] = []
+    summary: dict[str, Any] = {}
+    rows: list[dict[str, Any]] = []
+
+    if not summary_path.is_file():
+        problems.append({"source": str(summary_path), "reason": "missing summary.json"})
+    else:
+        try:
+            loaded = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            problems.append(
+                {
+                    "source": str(summary_path),
+                    "reason": f"unreadable summary.json: {exc}",
+                }
+            )
+        else:
+            if isinstance(loaded, dict):
+                summary = loaded
+            else:
+                problems.append(
+                    {"source": str(summary_path), "reason": "summary.json is not an object"}
+                )
+
+    if not measurements_path.is_file():
+        problems.append(
+            {"source": str(measurements_path), "reason": "missing measurements.csv"}
+        )
+    else:
+        try:
+            with measurements_path.open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+        except (OSError, UnicodeDecodeError, csv.Error) as exc:
+            problems.append(
+                {
+                    "source": str(measurements_path),
+                    "reason": f"unreadable measurements.csv: {exc}",
+                }
+            )
+        if not rows:
+            problems.append(
+                {"source": str(measurements_path), "reason": "no measurement rows"}
+            )
+
+    pairs_total = _signoff_count(summary.get("pairs_total")) if summary else None
+    pairs_evaluated = _signoff_count(summary.get("pairs_evaluated")) if summary else None
+    for label, value in (("pairs_total", pairs_total), ("pairs_evaluated", pairs_evaluated)):
+        if value is None:
+            problems.append(
+                {"source": str(summary_path), "reason": f"{label} is missing or invalid"}
+            )
+    if pairs_total is not None and pairs_evaluated is not None:
+        if pairs_evaluated != pairs_total:
+            problems.append(
+                {
+                    "source": str(summary_path),
+                    "reason": (
+                        f"pairs_evaluated ({pairs_evaluated}) != "
+                        f"pairs_total ({pairs_total})"
+                    ),
+                }
+            )
+        if pairs_evaluated < MIN_SIGNOFF_PAIRS:
+            problems.append(
+                {
+                    "source": str(summary_path),
+                    "reason": (
+                        f"pairs_evaluated ({pairs_evaluated}) < "
+                        f"required {MIN_SIGNOFF_PAIRS}"
+                    ),
+                }
+            )
+
+    summary_errors = summary.get("errors", []) if summary else []
+    if summary_errors and not isinstance(summary_errors, list):
+        problems.append(
+            {"source": str(summary_path), "reason": "errors is not a list"}
+        )
+    elif isinstance(summary_errors, list):
+        for index, item in enumerate(summary_errors, 1):
+            if isinstance(item, dict):
+                pair = str(item.get("pair", "")).strip() or f"error entry {index}"
+                error = str(item.get("error", "")).strip()
+            else:
+                pair = f"error entry {index}"
+                error = str(item).strip()
+            if error:
+                problems.append(
+                    {"source": str(summary_path), "pair": pair, "reason": error}
+                )
+
+    for index, row in enumerate(rows, 1):
+        pair = str(row.get("pair", "")).strip() or f"row {index}"
+        error = str(row.get("error", "")).strip()
+        if error:
+            problems.append(
+                {"source": str(measurements_path), "pair": pair, "reason": error}
+            )
+        for key in SIGNOFF_METRICS:
+            if _signoff_number(row.get(key)) is None:
+                problems.append(
+                    {
+                        "source": str(measurements_path),
+                        "pair": pair,
+                        "reason": f"{key} is blank, non-numeric or non-finite",
+                    }
+                )
+
+    passed = not problems
+    return {
+        "status": "signed_off" if passed else "blocked",
+        "passed": passed,
+        "pairs_total": pairs_total,
+        "pairs_evaluated": pairs_evaluated,
+        "required_metrics": list(SIGNOFF_METRICS),
+        "min_pairs": MIN_SIGNOFF_PAIRS,
+        "problems": problems,
+        "summary_path": str(summary_path),
+        "measurements_path": str(measurements_path),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,31 @@
+{
+  "errors": [],
+  "excluded": {
+    "merged_saturated": 0,
+    "total": 0,
+    "validation_saturated": 0
+  },
+  "excluded_gated_flags": 0,
+  "excluded_saturated": 0,
+  "interpretation": "Descriptive point-count check, not a statistical acceptance test; a named domain reviewer remains an external sign-off blocker.",
+  "measured_rows": 0,
+  "median": null,
+  "median_area_fraction_error_pct": null,
+  "missing_ids": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+  ],
+  "n_rows": 0,
+  "required_ids": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+  ],
+  "rows": [],
+  "status": "unmeasured"
+}
