@@ -6,9 +6,11 @@ Outputs (all under validation/core_fixes/):
 * ``summary.json`` - neighbourhood stability, flag stability, and a comparison
   with the pre-fix numbers recorded in validation/summary.json.
 
-By default the dataset is re-analysed. Pass ``--from-measurements`` to rebuild
-``summary.json`` from the existing ``measurements.csv`` instead; this is useful
-when only the summary logic changed.
+By default the dataset is re-analysed in two passes: each baseline first runs
+with ``baseline_saturation=None``, then every variant reruns with the derived
+label. Pass ``--from-measurements`` to rebuild ``summary.json`` from the
+existing ``measurements.csv`` instead; that path cannot validate the
+propagation fix and is marked accordingly.
 
 This script never writes to validation/ root: Agent D and the coordinator own
 those files. It uses the locally downloaded, git-ignored dataset under data/.
@@ -30,7 +32,13 @@ from dendrite.analysis import (  # noqa: E402
     MERGED_AREA_FRACTION_THRESHOLD,
     MERGED_FEATURE_COUNT_THRESHOLD,
     analyze_image,
+    derive_baseline_saturation,
     load_image,
+)
+from validation.propagation_gates import (  # noqa: E402
+    KNOWN_SATURATED_CORE,
+    build_propagation_summary,
+    check_findings_gate,
 )
 from validation.validate_dataset import (  # noqa: E402
     NEGATIVES,
@@ -46,12 +54,7 @@ MEASUREMENTS = OUTPUT_ROOT / "measurements.csv"
 PRE_FIX_SUMMARY = ROOT / "validation" / "summary.json"
 REUSE_MEASUREMENTS = "--from-measurements" in sys.argv[1:]
 
-KNOWN_SATURATED = {
-    "Dendritic/5.1.jpg",
-    "Dendritic/11.jpg",
-    "Dendritic/12.1.jpg",
-    "Dendritic/13.jpg",
-}
+KNOWN_SATURATED = set(KNOWN_SATURATED_CORE)
 VARIANTS_BY_NAME = {name: overrides for name, overrides in VARIANTS}
 
 FIELDNAMES = [
@@ -65,6 +68,8 @@ FIELDNAMES = [
     "physical_units_withheld",
     "bar_contamination",
     "merged_saturated",
+    "baseline_saturation_derived",
+    "saturation_reason",
 ]
 
 
@@ -92,8 +97,10 @@ def load_measurements() -> list[dict[str, Any]]:
             "physical_units_withheld",
             "bar_contamination",
             "merged_saturated",
+            "baseline_saturation_derived",
         ):
-            row[key] = row[key] == "True"
+            row[key] = str(row.get(key, "")).lower() in {"true", "1", "yes"}
+        row["saturation_reason"] = row.get("saturation_reason") or "none"
     return rows
 
 
@@ -125,6 +132,18 @@ def main() -> None:
                 "bar_masked": True,
             }
 
+            # Pass 1: derive the inherited label from the unlabelled baseline.
+            first_pass = analyze_image(
+                prepared, baseline_saturation=None, **common
+            )
+            derived = derive_baseline_saturation(first_pass)
+            if image_name in KNOWN_SATURATED and not derived:
+                raise RuntimeError(
+                    f"known-saturated baseline {image_name} did not derive True "
+                    f"(area_fraction={first_pass.metrics['dendrite_area_fraction']}, "
+                    f"feature_count={first_pass.metrics['feature_count']})"
+                )
+
             variants: list[tuple[str, Any]] = [("baseline", prepared)]
             variants += [
                 (name, prepared) for name, _ in VARIANTS if name != "bar_visible"
@@ -139,8 +158,16 @@ def main() -> None:
                     overrides: dict[str, Any] = {}
                 else:
                     overrides = dict(VARIANTS_BY_NAME.get(variant_name, {}))
-                result = analyze_image(source, **settings, **overrides)
+                # Pass 2: rerun every variant, including baseline, with the
+                # explicit derived label. It is never folded into overrides.
+                result = analyze_image(
+                    source,
+                    baseline_saturation=derived,
+                    **settings,
+                    **overrides,
+                )
                 flags = list(result.quality_flags or [])
+                detail = result.quality_detail or {}
                 rows.append(
                     {
                         "image": image_name,
@@ -152,11 +179,15 @@ def main() -> None:
                         "calibration_uncertainty_pct": (
                             result.calibration_uncertainty_pct
                         ),
-                        "physical_units_withheld": result.quality_detail[
+                        "physical_units_withheld": detail[
                             "physical_units_withheld"
                         ],
                         "bar_contamination": "bar_contamination" in flags,
                         "merged_saturated": "merged_saturated" in flags,
+                        "baseline_saturation_derived": derived,
+                        "saturation_reason": detail.get(
+                            "saturation_reason", "none"
+                        ),
                     }
                 )
 
@@ -212,9 +243,8 @@ def main() -> None:
         "saturated_runs_flagged": sum(row["merged_saturated"] for row in saturated_rows),
         "unflagged_saturated_runs": unflagged_saturated,
         "unflagged_interpretation": (
-            "The gate is evaluated on each analysed variant; these labelled "
-            "saturated images fall below the area/count gate under the listed "
-            "background variants."
+            "With two-pass propagation these rows should be empty; any entry "
+            "means the inherited label did not reach that variant."
         ),
         "bar_visible_runs": len(bar_rows),
         "bar_visible_runs_flagged": sum(row["bar_contamination"] for row in bar_rows),
@@ -248,12 +278,31 @@ def main() -> None:
             if entry:
                 before[variant_name] = entry
 
+    propagation = build_propagation_summary(
+        rows, known_images=KNOWN_SATURATED_CORE, reuse=REUSE_MEASUREMENTS
+    )
+    if not REUSE_MEASUREMENTS and not propagation["propagation_fix_validated"]:
+        raise RuntimeError(
+            "propagation fixture failed: "
+            + json.dumps(propagation, indent=2, sort_keys=True, default=str)
+        )
+    findings_gate = check_findings_gate(
+        propagation, ROOT / "validation" / "anchor_expansion" / "FINDINGS.md"
+    )
+    if not findings_gate["passed"]:
+        raise RuntimeError(
+            "unlinked unstable variants: "
+            + json.dumps(findings_gate, indent=2, sort_keys=True, default=str)
+        )
+
     summary = {
         "images": len(selected),
         "runs": len(rows),
         "thresholds": flag_summary,
         "stability": stability,
         "documented_pre_fix": before,
+        "propagation": propagation,
+        "findings_gate": findings_gate,
     }
     (OUTPUT_ROOT / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
@@ -268,6 +317,9 @@ def main() -> None:
         f"saturated flags: {flag_summary['saturated_runs_flagged']}/"
         f"{flag_summary['saturated_runs']}; bar flags: "
         f"{flag_summary['bar_visible_runs_flagged']}/{flag_summary['bar_visible_runs']}"
+    )
+    print(
+        f"propagation_fix_validated: {propagation['propagation_fix_validated']}"
     )
     if unflagged_saturated:
         labels = ", ".join(

@@ -12,13 +12,14 @@ Run from the repository root::
 
 Optional flags: ``--workers N`` (default 4) and ``--limit N`` for a smoke run.
 
-The script is forward-compatible with the quality-flag contract: it passes
+The script is compatible with the quality-flag contract: it passes
 ``scale_bar_px``, ``scale_bar_confidence`` and ``bar_masked`` to
 ``analyze_image`` only when the installed analysis core accepts those settings,
 and records ``quality_flags`` / ``calibration_uncertainty_pct`` /
-``quality_detail`` from the result when they are present. Validation-side
-saturation flags are always computed independently, so the first run is useful
-even before the product-side flags land.
+``quality_detail`` from the result when they are present. Each baseline is
+analysed first with ``baseline_saturation=None``; the shared derivation helper
+then supplies an explicit label for every variant in the rerun. The recorded
+unstable variants must each have a matching row in ``FINDINGS.md``.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
@@ -49,6 +50,13 @@ DATA_ROOT = ROOT / "data"
 sys.path.insert(0, str(ROOT))
 
 from dendrite import analysis  # noqa: E402
+from dendrite.analysis import derive_baseline_saturation  # noqa: E402
+from validation.propagation_gates import (  # noqa: E402
+    KNOWN_SATURATED_ANCHOR,
+    build_propagation_summary,
+    check_findings_gate,
+    check_known_saturated_derivation,
+)
 
 METADATA_CSV = DATA_ROOT / "metadata.csv"
 CALIBRATION_CSV = DATA_ROOT / "calibration.csv"
@@ -58,6 +66,7 @@ CROSS_ALLOY_SYSTEMS = ("Bi-Cd", "Cu-Ni", "Cu-Sn", "Al-Si", "Al-Si-Na")
 ANCHOR_SYSTEM = "Al-Cu"
 MAX_PER_ID_FOLDER = 3
 MIN_BAR_PX = 50
+KNOWN_SATURATED = set(KNOWN_SATURATED_ANCHOR)
 
 BASELINE = ("baseline", {})
 ANCHOR_VARIANTS = [
@@ -291,16 +300,10 @@ def analysis_provenance() -> dict[str, str]:
     }
 
 
-def analyze_task(task: dict[str, Any], supported: set[str]) -> dict[str, Any]:
-    record = dict(task["record"])
-    variant_name = task["variant_name"]
-    overrides = dict(task["overrides"])
-    calibration_row = record
-
-    gray = analysis.load_image(DATA_ROOT / "images" / record["image"])
-    bar_masked = variant_name != "bar_visible"
-    source = mask_scale_bar(gray, calibration_row) if bar_masked else gray
-
+def analysis_common(
+    record: Mapping[str, Any], bar_masked: bool, supported: set[str]
+) -> dict[str, Any]:
+    """Build the shared calibration/settings bundle for one analysis."""
     common: dict[str, Any] = {
         "polarity": choose_polarity(record["microscopy"]),
         "um_per_px": record["um_per_px"],
@@ -312,20 +315,56 @@ def analyze_task(task: dict[str, Any], supported: set[str]) -> dict[str, Any]:
         common["scale_bar_confidence"] = record["confidence"]
     if "bar_masked" in supported:
         common["bar_masked"] = bar_masked
+    return common
 
-    result = analysis.analyze_image(source, **common, **overrides)
+
+def derive_saturation_labels(
+    records: list[dict[str, Any]], supported: set[str]
+) -> dict[str, bool]:
+    """Derive each baseline label once, before the labelled variant reruns."""
+    labels: dict[str, bool] = {}
+    for record in records:
+        gray = analysis.load_image(DATA_ROOT / "images" / record["image"])
+        prepared = mask_scale_bar(gray, record)
+        common = analysis_common(record, bar_masked=True, supported=supported)
+        first_pass = analysis.analyze_image(
+            prepared, baseline_saturation=None, **common
+        )
+        derived = derive_baseline_saturation(first_pass)
+        if record["image"] in KNOWN_SATURATED and not derived:
+            raise RuntimeError(
+                f"known-saturated baseline {record['image']} did not derive True "
+                f"(area_fraction={first_pass.metrics['dendrite_area_fraction']}, "
+                f"feature_count={first_pass.metrics['feature_count']})"
+            )
+        labels[record["image"]] = derived
+    return labels
+
+
+def analyze_task(task: dict[str, Any], supported: set[str]) -> dict[str, Any]:
+    record = dict(task["record"])
+    variant_name = task["variant_name"]
+    overrides = dict(task["overrides"])
+    derived_label = bool(task["baseline_saturation"])
+    calibration_row = record
+
+    gray = analysis.load_image(DATA_ROOT / "images" / record["image"])
+    bar_masked = variant_name != "bar_visible"
+    source = mask_scale_bar(gray, calibration_row) if bar_masked else gray
+    common = analysis_common(record, bar_masked, supported)
+
+    # The derived label is an explicit keyword, never folded into overrides.
+    result = analysis.analyze_image(
+        source,
+        baseline_saturation=derived_label,
+        **common,
+        **overrides,
+    )
     flat = flatten_metrics(result)
     flags = list(getattr(result, "quality_flags", []) or [])
     detail = getattr(result, "quality_detail", {}) or {}
     uncertainty = getattr(result, "calibration_uncertainty_pct", None)
-
-    area = flat["dendrite_area_fraction"]
-    count = flat["feature_count"]
-    saturated = (
-        area is not None and area > 0.9
-    ) or (
-        count is not None and count <= 3
-    )
+    saturated = derive_baseline_saturation(result)
 
     row = {
         "group": record["group"],
@@ -344,6 +383,9 @@ def analyze_task(task: dict[str, Any], supported: set[str]) -> dict[str, Any]:
         "variant": variant_name,
         **flat,
         "validation_saturated": saturated,
+        "baseline_saturation_derived": derived_label,
+        "saturation_reason": detail.get("saturation_reason", "none"),
+        "propagated_saturation": detail.get("propagated_saturation", False),
         "product_quality_flags": "|".join(str(flag) for flag in flags),
         "product_calibration_uncertainty_pct": uncertainty,
         "product_quality_detail_json": json.dumps(detail, sort_keys=True, default=str),
@@ -498,6 +540,15 @@ def main() -> None:
         f"(product flag inputs: {sorted({'scale_bar_px', 'scale_bar_confidence', 'bar_masked'} & supported)})"
     )
 
+    # Pass 1 derives one label per baseline; pass 2 labels every variant below.
+    saturation_labels = derive_saturation_labels(selected, supported)
+    print(
+        "derived saturated baselines: "
+        f"{sum(saturation_labels.values())}/{len(saturation_labels)}"
+    )
+    for task in tasks:
+        task["baseline_saturation"] = saturation_labels[task["record"]["image"]]
+
     rows: list[dict[str, Any]] = []
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futures = {
@@ -522,11 +573,29 @@ def main() -> None:
     write_csv(OUTPUT_ROOT / "manifest.csv", all_records)
     write_csv(OUTPUT_ROOT / "measurements.csv", rows)
 
+    if args.limit is None:
+        check_known_saturated_derivation(
+            rows, KNOWN_SATURATED_ANCHOR, fail=True
+        )
+
     groups: dict[str, list[dict[str, Any]]] = {}
     alloys: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         groups.setdefault(row["group"], []).append(row)
         alloys.setdefault(row["alloy_system"], []).append(row)
+
+    propagation = build_propagation_summary(
+        rows,
+        known_images=KNOWN_SATURATED_ANCHOR,
+        limited=args.limit is not None,
+        area_key="dendrite_area_fraction",
+    )
+    findings_gate = check_findings_gate(propagation, OUTPUT_ROOT / "FINDINGS.md")
+    if not findings_gate["passed"]:
+        raise RuntimeError(
+            "unlinked unstable variants: "
+            + json.dumps(findings_gate, indent=2, sort_keys=True, default=str)
+        )
 
     summary: dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -553,6 +622,8 @@ def main() -> None:
         "analyses": len(rows),
         "groups": {name: group_summary(items) for name, items in sorted(groups.items())},
         "by_alloy": {name: group_summary(items) for name, items in sorted(alloys.items())},
+        "propagation": propagation,
+        "findings_gate": findings_gate,
     }
     with (OUTPUT_ROOT / "summary.json").open("w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, default=str)
@@ -561,6 +632,10 @@ def main() -> None:
     print(f"wrote {OUTPUT_ROOT / 'manifest.csv'}")
     print(f"wrote {OUTPUT_ROOT / 'measurements.csv'}")
     print(f"wrote {OUTPUT_ROOT / 'summary.json'}")
+    print(
+        f"propagation_fix_validated: {propagation['propagation_fix_validated']}; "
+        f"findings gate: {findings_gate['unstable_variants']} unstable variants"
+    )
     print(f"overlay PNGs in {OVERLAY_ROOT}")
 
 

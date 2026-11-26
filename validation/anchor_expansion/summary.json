@@ -1456,5 +1456,1830 @@
         "merged_saturated": 3
       }
     }
+  },
+  "propagation": {
+    "propagation_fix_validated": false,
+    "from_measurements": true,
+    "limited_run": false,
+    "known_saturated_derivation": {
+      "known_saturated_images": [
+        "Dendritic/11.jpg",
+        "Dendritic/12.1.jpg",
+        "Dendritic/12.2.jpg",
+        "Dendritic/13.jpg",
+        "Dendritic/5.1.jpg",
+        "Non-Dendritic/000659.gif",
+        "Non-Dendritic/9.4.jpg"
+      ],
+      "checked": 7,
+      "rows": [
+        {
+          "image": "Dendritic/11.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.9627871939736347",
+          "feature_count": "1"
+        },
+        {
+          "image": "Dendritic/12.1.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.9471408582089552",
+          "feature_count": "13"
+        },
+        {
+          "image": "Dendritic/12.2.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.9187056074766355",
+          "feature_count": "9"
+        },
+        {
+          "image": "Dendritic/13.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.9881074108818011",
+          "feature_count": "2"
+        },
+        {
+          "image": "Dendritic/5.1.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.976792",
+          "feature_count": "3"
+        },
+        {
+          "image": "Non-Dendritic/000659.gif",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.02977692654348806",
+          "feature_count": "1"
+        },
+        {
+          "image": "Non-Dendritic/9.4.jpg",
+          "derived": true,
+          "recorded": null,
+          "area_fraction": "0.933204",
+          "feature_count": "9"
+        }
+      ],
+      "mismatches": []
+    },
+    "fixture": {
+      "expected_flagged": [
+        {
+          "image": "Dendritic/5.1.jpg",
+          "variant": "background_gaussian"
+        },
+        {
+          "image": "Dendritic/5.1.jpg",
+          "variant": "background_radius_15"
+        },
+        {
+          "image": "Dendritic/11.jpg",
+          "variant": "background_gaussian"
+        },
+        {
+          "image": "Dendritic/12.1.jpg",
+          "variant": "background_gaussian"
+        },
+        {
+          "image": "Dendritic/13.jpg",
+          "variant": "background_gaussian"
+        }
+      ],
+      "flagged": [],
+      "invalid": [
+        {
+          "image": "Dendritic/5.1.jpg",
+          "variant": "background_gaussian",
+          "reason": "merged_saturated/saturation_reason not inherited",
+          "saturation_reason": "none"
+        },
+        {
+          "image": "Dendritic/5.1.jpg",
+          "variant": "background_radius_15",
+          "reason": "merged_saturated/saturation_reason not inherited",
+          "saturation_reason": "none"
+        },
+        {
+          "image": "Dendritic/11.jpg",
+          "variant": "background_gaussian",
+          "reason": "merged_saturated/saturation_reason not inherited",
+          "saturation_reason": "none"
+        },
+        {
+          "image": "Dendritic/12.1.jpg",
+          "variant": "background_gaussian",
+          "reason": "merged_saturated/saturation_reason not inherited",
+          "saturation_reason": "none"
+        },
+        {
+          "image": "Dendritic/13.jpg",
+          "variant": "background_gaussian",
+          "reason": "merged_saturated/saturation_reason not inherited",
+          "saturation_reason": "none"
+        }
+      ],
+      "control": {
+        "image": "Dendritic/1.1.jpg",
+        "variant": "background_gaussian",
+        "passed": true
+      },
+      "passed": false
+    },
+    "unstable_variants": [
+      {
+        "image": "Dendritic/1.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3555496792292304,
+        "feature_count_relative_change": 0.4064516129032258,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/1.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.19619903883740714,
+        "feature_count_relative_change": 0.06451612903225806,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/1.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.5032307020166019,
+        "feature_count_relative_change": 0.05806451612903226,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/1.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3955379050751817,
+        "feature_count_relative_change": 2.933333333333333,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/1.2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.077187422695576,
+        "feature_count_relative_change": 0.2833333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/1.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.18504924082877014,
+        "feature_count_relative_change": -0.38333333333333336,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/1.3.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.5072340425531915,
+        "feature_count_relative_change": 0.39351851851851855,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/1.3.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.10503774879890175,
+        "feature_count_relative_change": 0.16203703703703703,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/1.3.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.3632669869595059,
+        "feature_count_relative_change": 0.06481481481481481,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/1.3.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.10286890871654085,
+        "feature_count_relative_change": 0.05555555555555555,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/1.3.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.12503774879890195,
+        "feature_count_relative_change": -0.06018518518518518,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/10.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.4363486162742668,
+        "feature_count_relative_change": 3.161290322580645,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/10.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.07467988434531188,
+        "feature_count_relative_change": 0.2903225806451613,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/11.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.236796807761521,
+        "feature_count_relative_change": 88.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/11.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.04746792113293169,
+        "feature_count_relative_change": 9.0,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/11.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.01199534465221814,
+        "feature_count_relative_change": 5.0,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/12.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.4312566788301398,
+        "feature_count_relative_change": 14.384615384615385,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/12.1.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.023460237261593516,
+        "feature_count_relative_change": -0.5384615384615384,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/12.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.0167418605006027,
+        "feature_count_relative_change": -0.3333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/13.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.1301382055353417,
+        "feature_count_relative_change": 10.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/13.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.026212294904931738,
+        "feature_count_relative_change": 0.5,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/13.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.0030190183918031004,
+        "feature_count_relative_change": 0.5,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/13.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.0010466879801769929,
+        "feature_count_relative_change": -0.5,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.5097728250508254,
+        "feature_count_relative_change": 0.967032967032967,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.1.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.14726301848274478,
+        "feature_count_relative_change": -0.25824175824175827,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3078504177164833,
+        "feature_count_relative_change": 0.7627118644067796,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.3.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.4165016976808361,
+        "feature_count_relative_change": 1.3421052631578947,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.3.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.09357040876315252,
+        "feature_count_relative_change": 0.2894736842105263,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/2.3.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.0564373897707231,
+        "feature_count_relative_change": 0.40789473684210525,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/3.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.35761575484982877,
+        "feature_count_relative_change": 1.6515151515151516,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/3.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.06950545408688716,
+        "feature_count_relative_change": 0.22727272727272727,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.41989590008206584,
+        "feature_count_relative_change": -0.12,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/4.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.42858588243229573,
+        "feature_count_relative_change": 0.64,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.5522017245061999,
+        "feature_count_relative_change": -0.36,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": 1.0433432763133863,
+        "feature_count_relative_change": 1.8571428571428572,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.2.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.6624459730930785,
+        "feature_count_relative_change": -0.42857142857142855,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.2.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 5.372496499665185,
+        "feature_count_relative_change": 0.0,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/4.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.32817921714250925,
+        "feature_count_relative_change": -0.2857142857142857,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/4.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.09892250563097327,
+        "feature_count_relative_change": 0.42857142857142855,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.62532862677008,
+        "feature_count_relative_change": 99.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.1387275899065512,
+        "feature_count_relative_change": 5.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.013272016969835928,
+        "feature_count_relative_change": -0.3333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.1.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.008427587449528678,
+        "feature_count_relative_change": -0.3333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.11775163558047859,
+        "feature_count_relative_change": 1.4857142857142858,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.2.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.7343857938152708,
+        "feature_count_relative_change": 1.0857142857142856,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/5.2.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 1.3706672355642247,
+        "feature_count_relative_change": -0.9428571428571428,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/6.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.2709274026309406,
+        "feature_count_relative_change": 0.6201550387596899,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/7.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.23200008210939022,
+        "feature_count_relative_change": 0.3055555555555556,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/8.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3468450806641336,
+        "feature_count_relative_change": 0.85,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/8.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.407284366913091,
+        "feature_count_relative_change": 1.25,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/8.2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.10365583506003548,
+        "feature_count_relative_change": 0.1702127659574468,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/8.3.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.1296776120858888,
+        "feature_count_relative_change": 0.30434782608695654,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/8.4.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.20579495628307598,
+        "feature_count_relative_change": 0.1566265060240964,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Dendritic/9.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.45280600232307483,
+        "feature_count_relative_change": 1.3095238095238095,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/9.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.1744189696849198,
+        "feature_count_relative_change": 0.5714285714285714,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Dendritic/9.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.20809241201203507,
+        "feature_count_relative_change": -0.3541666666666667,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000487.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.06127409862332711,
+        "feature_count_relative_change": 0.5333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000488.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.014865225513744343,
+        "feature_count_relative_change": -0.2857142857142857,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000488.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.05085253387895501,
+        "feature_count_relative_change": -0.42857142857142855,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000489.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.10818556071163615,
+        "feature_count_relative_change": -0.17346938775510204,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000489.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.15219004116782806,
+        "feature_count_relative_change": 0.16326530612244897,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000491.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.08812239967789558,
+        "feature_count_relative_change": 0.2619047619047619,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000491.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.29553463581110884,
+        "feature_count_relative_change": -0.48412698412698413,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000492.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.07486422147472478,
+        "feature_count_relative_change": -0.27358490566037735,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000497.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.12485357511011154,
+        "feature_count_relative_change": 0.14492753623188406,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000498.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.1155408267510528,
+        "feature_count_relative_change": 0.023809523809523808,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000499.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.00419617969664426,
+        "feature_count_relative_change": -0.6,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000505.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.25714130573903066,
+        "feature_count_relative_change": 0.17647058823529413,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000506.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.07920295621273395,
+        "feature_count_relative_change": 0.3,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000507.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.06458834048867715,
+        "feature_count_relative_change": 0.2708333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000508.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.04447282861124016,
+        "feature_count_relative_change": -0.2682926829268293,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000528.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.09988201596865634,
+        "feature_count_relative_change": -0.23809523809523808,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000529.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.1542854321637811,
+        "feature_count_relative_change": 0.4318181818181818,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000529.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.20025673095912053,
+        "feature_count_relative_change": 0.6818181818181818,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000532.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10551266348803634,
+        "feature_count_relative_change": -0.14772727272727273,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000533.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.09671871838731626,
+        "feature_count_relative_change": 0.39473684210526316,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000533.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.039429638212952256,
+        "feature_count_relative_change": 0.2631578947368421,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000534.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10225924771916017,
+        "feature_count_relative_change": -0.047337278106508875,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000535.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.16231100211305383,
+        "feature_count_relative_change": -0.12299465240641712,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000537.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.1274967658796558,
+        "feature_count_relative_change": -0.12337662337662338,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.2503134141245299,
+        "feature_count_relative_change": 1.6666666666666667,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": 0.7308260203370941,
+        "feature_count_relative_change": -0.4166666666666667,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.18874495055021587,
+        "feature_count_relative_change": -0.25,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": 0.14918512327622227,
+        "feature_count_relative_change": -0.08333333333333333,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.13865440869201848,
+        "feature_count_relative_change": 0.16666666666666666,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000657.gif",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.17985791893021305,
+        "feature_count_relative_change": -0.08333333333333333,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000659.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": 0.2693908437381762,
+        "feature_count_relative_change": 8.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000659.gif",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": 2.3212258796821796,
+        "feature_count_relative_change": 8.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000660.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.8203008267755753,
+        "feature_count_relative_change": 1.6,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000660.gif",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.6235016767938374,
+        "feature_count_relative_change": 1.6,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000660.gif",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": -0.9174884616661686,
+        "feature_count_relative_change": -0.8,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000660.gif",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.023441909884782782,
+        "feature_count_relative_change": -0.4,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000661.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": 0.20257644394110974,
+        "feature_count_relative_change": 0.4666666666666667,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000661.gif",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": 0.13646659116647786,
+        "feature_count_relative_change": 0.13333333333333333,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000661.gif",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.10702151755379395,
+        "feature_count_relative_change": 0.0,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000661.gif",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10178369195922987,
+        "feature_count_relative_change": 0.2,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000668.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3633350408292404,
+        "feature_count_relative_change": -0.07792207792207792,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000668.gif",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.09313887968180307,
+        "feature_count_relative_change": -0.8051948051948052,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000668.gif",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.8703709283755686,
+        "feature_count_relative_change": 0.0,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000668.gif",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.1267062403953356,
+        "feature_count_relative_change": 0.06493506493506493,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000669.gif",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.29657477025898077,
+        "feature_count_relative_change": 1.4,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000669.gif",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.8076093010303539,
+        "feature_count_relative_change": 1.4,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000669.gif",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.06585909217488163,
+        "feature_count_relative_change": 0.9333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000669.gif",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.11883876357560576,
+        "feature_count_relative_change": -0.13333333333333333,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000842.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.4115130346502944,
+        "feature_count_relative_change": 1.492063492063492,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000842.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": 0.1555577041611775,
+        "feature_count_relative_change": 0.4603174603174603,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000842.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.20590759115795057,
+        "feature_count_relative_change": -0.2222222222222222,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000842.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.11990427961953573,
+        "feature_count_relative_change": -0.06349206349206349,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/000842.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.1101388670671129,
+        "feature_count_relative_change": 0.19047619047619047,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.9730498388055049,
+        "feature_count_relative_change": -0.981203007518797,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": -0.9418238840568417,
+        "feature_count_relative_change": -0.9699248120300752,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.1.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.9471418414157844,
+        "feature_count_relative_change": -0.981203007518797,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.1.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10365146925616775,
+        "feature_count_relative_change": -0.14285714285714285,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.26266410603532414,
+        "feature_count_relative_change": 0.3448275862068966,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/1.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": 0.02106224223152734,
+        "feature_count_relative_change": -0.41379310344827586,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/12.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.4499305783061107,
+        "feature_count_relative_change": -0.17307692307692307,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/12.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.6231728054164523,
+        "feature_count_relative_change": 0.17307692307692307,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/12.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": -0.07996755120824957,
+        "feature_count_relative_change": -0.4807692307692308,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/12.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.8392068766477903,
+        "feature_count_relative_change": -0.6346153846153846,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.538541032312831,
+        "feature_count_relative_change": 0.6097560975609756,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.48511690564505716,
+        "feature_count_relative_change": 0.2926829268292683,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.7421801472623596,
+        "feature_count_relative_change": -0.2682926829268293,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.35419571391686033,
+        "feature_count_relative_change": -0.09523809523809523,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.14593338497288916,
+        "feature_count_relative_change": -0.09523809523809523,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/13.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10193648334624322,
+        "feature_count_relative_change": 0.0,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.7140319584893422,
+        "feature_count_relative_change": 4.026315789473684,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/2.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.028826026710693106,
+        "feature_count_relative_change": 0.3684210526315789,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.028413278693357687,
+        "feature_count_relative_change": 0.34210526315789475,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/3.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.24567356152131634,
+        "feature_count_relative_change": 2.08,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/3.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.7637388378597083,
+        "feature_count_relative_change": 3.04,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/3.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.6919178296114369,
+        "feature_count_relative_change": -0.84,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/4.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": 1.0433432763133863,
+        "feature_count_relative_change": 1.8571428571428572,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/4.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.6624459730930785,
+        "feature_count_relative_change": -0.42857142857142855,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/4.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 5.372496499665185,
+        "feature_count_relative_change": 0.0,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/4.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.32817921714250925,
+        "feature_count_relative_change": -0.2857142857142857,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/4.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.09892250563097327,
+        "feature_count_relative_change": 0.42857142857142855,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.9674206306994556,
+        "feature_count_relative_change": -0.75,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.8893713313154561,
+        "feature_count_relative_change": 0.9166666666666666,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 1.3070912589813266,
+        "feature_count_relative_change": -0.875,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.2.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": 0.08130729374252697,
+        "feature_count_relative_change": 0.25,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.2.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 5.483060980470307,
+        "feature_count_relative_change": 5.0,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": 1.0522120366679952,
+        "feature_count_relative_change": 0.25,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.3.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.3059872520232042,
+        "feature_count_relative_change": -0.11728395061728394,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.3.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.10033660388168728,
+        "feature_count_relative_change": -0.08333333333333333,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.4.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.5998602061557496,
+        "feature_count_relative_change": 1.7826086956521738,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.4.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.14771549542456355,
+        "feature_count_relative_change": 0.30434782608695654,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.4.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.06818565265246763,
+        "feature_count_relative_change": 0.2028985507246377,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.4.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.05436695080702822,
+        "feature_count_relative_change": 0.2898550724637681,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/5.4.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.11440599667387062,
+        "feature_count_relative_change": -0.14492753623188406,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.7028560126582278,
+        "feature_count_relative_change": 1.8108108108108107,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.24199367088607607,
+        "feature_count_relative_change": 0.5945945945945946,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.6039319620253163,
+        "feature_count_relative_change": -0.7837837837837838,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.1.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.9502848101265823,
+        "feature_count_relative_change": -0.918918918918919,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.1.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.2994462025316455,
+        "feature_count_relative_change": -0.24324324324324326,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.9284703425344526,
+        "feature_count_relative_change": -0.9514563106796117,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/6.2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.11252936892870397,
+        "feature_count_relative_change": -0.038834951456310676,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/7.1.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": 1.0869739478957916,
+        "feature_count_relative_change": 0.25,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/7.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.16326668544072098,
+        "feature_count_relative_change": 0.05325443786982249,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/7.2.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10463531399605734,
+        "feature_count_relative_change": -0.16568047337278108,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.671796380756216,
+        "feature_count_relative_change": 1.7710843373493976,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.13485361188759748,
+        "feature_count_relative_change": 0.5783132530120482,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.13423569221715453,
+        "feature_count_relative_change": -0.04819277108433735,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.1.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.14682948359570402,
+        "feature_count_relative_change": 0.40963855421686746,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.1.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.0998160953361778,
+        "feature_count_relative_change": 0.24096385542168675,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.2.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.36463941025267954,
+        "feature_count_relative_change": -0.05263157894736842,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.2.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.14258693438091075,
+        "feature_count_relative_change": -0.03289473684210526,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.3.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.9032115289285462,
+        "feature_count_relative_change": -0.8536585365853658,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.3.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.10914595283620135,
+        "feature_count_relative_change": 0.024390243902439025,
+        "reasons": [
+          "area_fraction"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.3.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.10162169818001561,
+        "feature_count_relative_change": 0.24390243902439024,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.4.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.050831333140148385,
+        "feature_count_relative_change": 0.5,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.4.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.061301592682300066,
+        "feature_count_relative_change": 0.65,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/8.4.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.023143920961842254,
+        "feature_count_relative_change": -0.3,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.1.jpg",
+        "variant": "background_gaussian",
+        "area_fraction_relative_change": -0.8427981276582748,
+        "feature_count_relative_change": 4.083333333333333,
+        "reasons": [
+          "area_fraction",
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.1.jpg",
+        "variant": "background_radius_15",
+        "area_fraction_relative_change": -0.022274146870394574,
+        "feature_count_relative_change": -0.3333333333333333,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.1.jpg",
+        "variant": "background_radius_60",
+        "area_fraction_relative_change": 0.04608312525294186,
+        "feature_count_relative_change": -0.5,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.1.jpg",
+        "variant": "bar_visible",
+        "area_fraction_relative_change": -0.0027107720737024124,
+        "feature_count_relative_change": -0.4166666666666667,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.1.jpg",
+        "variant": "threshold_-0.05",
+        "area_fraction_relative_change": 0.010423109522827795,
+        "feature_count_relative_change": -0.25,
+        "reasons": [
+          "feature_count"
+        ]
+      },
+      {
+        "image": "Non-Dendritic/9.4.jpg",
+        "variant": "threshold_+0.05",
+        "area_fraction_relative_change": -0.013536161439513854,
+        "feature_count_relative_change": 0.2222222222222222,
+        "reasons": [
+          "feature_count"
+        ]
+      }
+    ]
+  },
+  "findings_gate": {
+    "unstable_variants": 178,
+    "findings_rows": 289,
+    "unlinked": [],
+    "passed": true
   }
 }
