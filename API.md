@@ -18,7 +18,8 @@ Base URL in development: `http://127.0.0.1:8000`.
 - Analysis is asynchronous: `POST /api/analyze` returns a job ID immediately and
   the UI polls `GET /api/jobs/{id}` until `status` is `complete` or `error`.
 - Jobs live in memory only. Restarting the server clears them; download reports
-  before restarting.
+  before restarting. Finished jobs are retained for up to one hour and are then
+  evicted on the next request; queued and running jobs are never evicted.
 - Completed results carry quality metadata. The server nulls values that cannot
   be trusted (see [Quality gates](#quality-gates)); clients must treat `null` as
   "withheld", never as zero.
@@ -422,6 +423,7 @@ per-image provenance records and a direct analysis-core CLI are deferred to
 | 409 | `not_complete` | Result/report requested before the job finishes. |
 | 411 | `length_required` | `POST` without `Content-Length`. |
 | 413 | `payload_too_large` | Upload over the size limit. |
+| 429 | `too_many_jobs` | Too many analyses are running; try again shortly. |
 | 500 | `internal_error` | Unexpected server failure. |
 
 ## Frontend development without the backend

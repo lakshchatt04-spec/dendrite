@@ -694,6 +694,91 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(payload["error"]["code"], "not_found")
         context.exception.close()
 
+    def test_too_many_active_jobs_returns_documented_error(self) -> None:
+        class NoAvailableSlots:
+            def acquire(self, blocking: bool = True) -> bool:
+                return False
+
+            def release(self) -> None:
+                raise AssertionError("release must not run when acquire fails")
+
+        body, content_type = multipart_body(
+            {}, "image", "sample.png", sample_png(seed=1)
+        )
+        request = Request(
+            f"{self.base_url}/api/analyze",
+            data=body,
+            headers={"Content-Type": content_type},
+            method="POST",
+        )
+        with server_module.JOBS_LOCK:
+            jobs_before = len(server_module.JOBS)
+            queued_before = sum(
+                1 for job in server_module.JOBS.values() if job["status"] == "queued"
+            )
+        with patch.object(server_module, "WORKER_SLOTS", NoAvailableSlots()):
+            with self.assertRaises(HTTPError) as context:
+                urlopen(request)
+        self.assertEqual(context.exception.code, 429)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "too_many_jobs")
+        self.assertIn("message", payload["error"])
+        context.exception.close()
+        # The rejected job must not linger in the in-memory registry. The count
+        # may shrink if this request first retired an expired/evicted job.
+        with server_module.JOBS_LOCK:
+            self.assertLessEqual(len(server_module.JOBS), jobs_before)
+            self.assertEqual(
+                sum(
+                    1
+                    for job in server_module.JOBS.values()
+                    if job["status"] == "queued"
+                ),
+                queued_before,
+            )
+
+    def test_finished_jobs_expire_after_retention_window(self) -> None:
+        job = self.submit_job({})
+        job_id = job["job_id"]
+
+        # Age the finished job past its deadline, then confirm the next read
+        # treats it as gone and removes it from memory.
+        with server_module.JOBS_LOCK:
+            server_module.JOBS[job_id]["expires_monotonic"] = 0.0
+        with self.assertRaises(HTTPError) as context:
+            self.get(f"/api/jobs/{job_id}")
+        self.assertEqual(context.exception.code, 404)
+        payload = json.loads(context.exception.read())
+        self.assertEqual(payload["error"]["code"], "not_found")
+        context.exception.close()
+        with server_module.JOBS_LOCK:
+            self.assertNotIn(job_id, server_module.JOBS)
+
+    def test_running_jobs_are_not_evicted_by_retention(self) -> None:
+        with server_module.JOBS_LOCK:
+            job_id = "still-running"
+            server_module.JOBS[job_id] = {
+                "status": "running",
+                "created_at": "2026-12-03T00:00:00Z",
+                "expires_monotonic": 0.0,
+                "error": None,
+                "image": None,
+                "result": None,
+                "artifacts": None,
+                "report_url": None,
+                "source_name": "held.png",
+                "files": None,
+                "report": None,
+            }
+        try:
+            snapshot = server_module.job_snapshot(job_id)
+            self.assertEqual(snapshot["status"], "running")
+            with server_module.JOBS_LOCK:
+                self.assertIn(job_id, server_module.JOBS)
+        finally:
+            with server_module.JOBS_LOCK:
+                server_module.JOBS.pop(job_id, None)
+
 
 if __name__ == "__main__":
     unittest.main()

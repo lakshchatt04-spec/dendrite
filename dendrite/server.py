@@ -5,6 +5,7 @@ import io
 import json
 import mimetypes
 import threading
+import time
 import traceback
 import uuid
 from collections.abc import Mapping
@@ -47,11 +48,35 @@ MAX_SOURCE_NAME_CHARS = 200
 MAX_SEED = 2**31 - 1
 MAX_JOBS = 20
 MAX_ACTIVE_JOBS = 8
+FINISHED_JOB_TTL_SECONDS = 60 * 60
 API_VERSION = 1
 
 JOBS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = threading.Lock()
 WORKER_SLOTS = threading.BoundedSemaphore(MAX_ACTIVE_JOBS)
+
+
+def _new_job_expiry() -> float:
+    """Monotonic deadline used to retire finished jobs from memory."""
+    return time.monotonic() + FINISHED_JOB_TTL_SECONDS
+
+
+def _purge_expired_jobs_locked(now: float | None = None) -> None:
+    """Delete finished jobs past their retention window.
+
+    The caller must already hold ``JOBS_LOCK``. Queued and running jobs are
+    never purged, so an in-flight analysis cannot disappear mid-request.
+    """
+    cutoff = time.monotonic() if now is None else now
+    expired = [
+        job_id
+        for job_id, job in JOBS.items()
+        if job["status"] in {"complete", "error"}
+        and job.get("expires_monotonic") is not None
+        and job["expires_monotonic"] <= cutoff
+    ]
+    for job_id in expired:
+        del JOBS[job_id]
 
 
 def _json_safe(value: Any) -> Any:
@@ -317,6 +342,7 @@ def _process_job(
             }
             job["report_url"] = f"/api/jobs/{job_id}/report"
             job["status"] = "complete"
+            job["expires_monotonic"] = _new_job_expiry()
     except Exception:
         # Log the details locally; never send raw exception text to a client.
         traceback.print_exc()
@@ -327,12 +353,14 @@ def _process_job(
                     "code": "internal_error",
                     "message": "Analysis failed unexpectedly",
                 }
+                JOBS[job_id]["expires_monotonic"] = _new_job_expiry()
     finally:
         WORKER_SLOTS.release()
 
 
 def job_snapshot(job_id: str) -> dict[str, Any]:
     with JOBS_LOCK:
+        _purge_expired_jobs_locked()
         job = JOBS.get(job_id)
         if not job:
             raise ApiError("not_found", "Job not found", 404)
@@ -464,6 +492,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
             # Validate and copy the bytes under one lock so eviction cannot
             # remove the job between the status check and the artifact read.
             with JOBS_LOCK:
+                _purge_expired_jobs_locked()
                 job = JOBS.get(job_id)
                 if not job:
                     raise ApiError("not_found", "Job not found", 404)
@@ -477,6 +506,7 @@ class DendriteHandler(BaseHTTPRequestHandler):
 
         if rest == "report":
             with JOBS_LOCK:
+                _purge_expired_jobs_locked()
                 job = JOBS.get(job_id)
                 if not job:
                     raise ApiError("not_found", "Job not found", 404)
@@ -562,8 +592,10 @@ class DendriteHandler(BaseHTTPRequestHandler):
                 "source_name": source_name,
                 "files": None,
                 "report": None,
+                "expires_monotonic": _new_job_expiry(),
             }
             with JOBS_LOCK:
+                _purge_expired_jobs_locked()
                 while len(JOBS) >= MAX_JOBS:
                     stale = next(
                         (
