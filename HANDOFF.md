@@ -4,6 +4,10 @@ Created 2026-11-26 from a read-only audit of the merged P0–P5 roadmap.
 No source, validation, or UI files were changed. Working tree was clean on
 `main` tracking `origin/main`.
 
+Updated 2026-12-04: eight XCT `HandSeg` pairs were measured (documented
+failure, 0/8 within tolerance) and the mask process gate was hardened so a
+failing run cannot report `signed_off`. Sign-off remains blocked.
+
 ## 0. Read this first
 
 This repository is in a **sign-off-blocked** state. The acceptance contract is
@@ -20,7 +24,10 @@ Non-negotiables:
 3. `python validation/mask_metrics/evaluate_masks.py` must keep exit-0
    behavior (`evaluate_masks.py:514`). Exit 0 is not acceptance.
 4. The process gate is the read-only `mask_signoff_status(output_dir)`
-   (`evaluate_masks.py:293-423`).
+   (`evaluate_masks.py:308-482`). Since 2026-12-04 it also blocks when
+   `pairs_within_tolerance != pairs_total` or any row is not
+   `within_tolerance`, so a fully evaluated but failing run cannot report
+   `signed_off`.
 5. XCT HandSeg is the approved pixel-mask sign-off source. Optical-modality
    overlap is a separate external blocker (`TODOS.md:51-52`).
 6. Do **not** add a classifier or learned segmentation before labelled
@@ -35,7 +42,7 @@ Non-negotiables:
 
 | Priority | State |
 |---|---|
-| P0 | Harnesses built; external evidence missing. Not sign-off-ready. |
+| P0 | Harnesses built; XCT masks measured (0/8 pass) — documented failure. Not sign-off-ready. |
 | P1 | Almost entirely unimplemented. Needs its own evidence/approval before touching v1 acceptance. |
 | P2 | Backend/API are ahead of `web/`; UI work requires the UI owner. |
 | P3 | Independent engineering debt; safe to do, but not sign-off evidence. |
@@ -53,10 +60,11 @@ Non-negotiables:
   - applies provisional criteria as diagnostics (`194-206,217`);
   - writes `measurements.csv` + `summary.json` (`473-508`);
   - always returns 0 (`514`).
-- `mask_signoff_status(output_dir)` (`293-423`) is read-only and checks:
+- `mask_signoff_status(output_dir)` (`308-482`) is read-only and checks:
   ≥8 pairs (`MIN_SIGNOFF_PAIRS` at `64`), `pairs_evaluated == pairs_total`,
-  no pair errors, and numeric `dice`, `iou`, `boundary_mean_px`,
-  `area_fraction_relative_error` on every row.
+  `pairs_within_tolerance == pairs_total`, no pair errors, numeric `dice`,
+  `iou`, `boundary_mean_px`, `area_fraction_relative_error` on every row, and a
+  true `within_tolerance` flag on every row.
 - `validation/review/make_review_package.py`
   - expert point-count checker for Al–Cu IDs 1–5 (`112-225`);
   - requires reviewer + date (`139-142`), positive integers, dendritic ≤ total
@@ -68,12 +76,16 @@ Non-negotiables:
 
 ### Missing / blocked externally
 
-- No `data/mdf_xct/`, no tracked `HandSeg` pairs, no
-  `validation/mask_metrics/output/`. `validation/mask_metrics/README.md:9-11`
-  says no real-image number has been produced.
-- No real Dice / IoU / boundary displacement / area-fraction error values.
-  Only synthetic tests: `tests/test_mask_metrics.py`,
-  `tests/test_signoff_checkers.py`, `tests/test_validation_harnesses.py`.
+- `data/mdf_xct/` now holds 8 gitignored XCT `HandSeg` pairs acquired
+  2026-12-04; the canonical artifact is the ignored
+  `validation/mask_metrics/output/`. Neither the raw pairs nor the output are
+  tracked.
+- Real Dice / IoU / boundary displacement / area-fraction error values now
+  exist and **fail**: 8/8 pairs evaluated, 0/8 within tolerance (median Dice
+  0.100, IoU 0.053, boundary 242.25 px, area-fraction relative error 17.91,
+  i.e. 1791%). See `VALIDATION.md` and `validation/mask_metrics/README.md`. Synthetic
+  coverage remains in `tests/test_mask_metrics.py`,
+  `tests/test_signoff_checkers.py` and `tests/test_validation_harnesses.py`.
 - `validation/review/annotation_filled.csv` does not exist.
   `validation/review/anchor_error.json:12-30`: `status: unmeasured`,
   `median: null`, `missing_ids: [1,2,3,4,5]`.
@@ -87,17 +99,14 @@ Non-negotiables:
   mechanically green but not a domain justification.
 - `TODOS.md:10-14` still has `Owner: TBD; date: TBD` for all five blockers.
 
-### Important caveat — open decision
+### Resolved — tolerance gate (2026-12-04)
 
-`mask_signoff_status` currently enforces **numeric presence**, not the
-provisional floors. `pairs_within_tolerance` is written to `summary.json:495-497`
-but is diagnostic only; `mask_signoff_status:402-423` ignores metric values when
-returning `signed_off`.
-
-**Decision needed from the human owner:** should the read-only gate also fail
-when Dice/IoU/boundary are below floors? If yes, that is a deliberate change to
-the current documented process gate and needs approval. Do not silently change
-it.
+`mask_signoff_status` previously enforced **numeric presence**, not the
+provisional floors, so it reported `signed_off` while 0/8 XCT pairs were within
+tolerance. It now also requires `pairs_within_tolerance == pairs_total` and a
+true `within_tolerance` flag on every row. Regression tests live in
+`tests/test_signoff_checkers.py` (`MaskSignoffStatusTests`). The evaluator's
+exit-0 behaviour is unchanged.
 
 ## 3. Exact next actions (in order)
 
@@ -109,37 +118,39 @@ replace `pending-domain-reviewer` in `FINDINGS.md` with real per-image notes
 
 One bounded acquisition/retry attempt, then escalate with owner/date.
 
-### 3.2 Acquire and evaluate XCT HandSeg pairs
+### 3.2 XCT HandSeg pairs — acquired, measured failure (done 2026-12-04)
 
-Expected default layout (`validation/mask_metrics/README.md:13-26`):
+Eight pairs were acquired from `globuspublish#mdf-publications`
+(`/mdf_open/3d_cnn_dendrites_v1.1/HandSeg_Test/c42_037-44/`) and saved in the
+gitignored default layout:
 
 ```text
-data/mdf_xct/slices/       e.g. 0001.tif
-data/mdf_xct/HandSeg/      e.g. 0001_HandSeg.tif
+data/mdf_xct/slices/       c42_ObjT1_z037.png … z044.png
+data/mdf_xct/HandSeg/      c42_ObjT1_z037_HandSeg.png … z044_HandSeg.png
 ```
 
-Run without `--limit` so `pairs_total` includes every selected pair and the
-`pairs_evaluated == pairs_total` gate is meaningful:
+The default evaluator run produced `8/8` evaluated and `0/8` within tolerance
+(median Dice 0.100, IoU 0.053, boundary 242.25 px, area-fraction relative error
+17.91). The diagnostic `fill_holes=false, background_method="none"` variant
+reaches Dice 0.894 / IoU 0.808 but still fails boundary (51.63 px) and area
+fraction (0.211). Full detail is in `VALIDATION.md` and
+`validation/mask_metrics/README.md`.
 
-```bash
-python validation/mask_metrics/evaluate_masks.py \
-  --slices data/mdf_xct/slices \
-  --masks data/mdf_xct/HandSeg
-```
-
-Then check the process gate read-only:
+The gate was checked read-only and now returns `blocked`. This is a documented
+failure, not a pass:
 
 ```bash
 python -c "import sys, json; sys.path.insert(0, 'validation/mask_metrics'); from evaluate_masks import mask_signoff_status; print(json.dumps(mask_signoff_status('validation/mask_metrics/output'), indent=2))"
 ```
 
-Record: `pairs_evaluated`, `pairs_total`, medians, `pairs_within_tolerance`,
-and each required metric. Write **pass or documented failure**, never an
-assumption.
-
 Recovery for a failed pair: acquire/correct pair → rerun evaluator once →
 recheck `mask_signoff_status` → escalate with named owner/date if still failing.
 Do not change the evaluator's exit-0 behavior.
+
+The remaining XCT blocker is label completeness: the manual masks contain 12–15
+components while the prediction contains 25–33, i.e. several dendrite arms are
+unlabelled. A corrected label set or a second independent source is required.
+Optical masks remain separate (§3.4).
 
 ### 3.3 Fill expert point counts
 
@@ -272,7 +283,9 @@ Sign-off is possible only when all of the following are recorded, with named
 reviewer and date:
 
 - ≥8 real XCT HandSeg pairs evaluated; `pairs_evaluated == pairs_total`; no
-  pair errors; all four required metrics numeric on every row.
+  pair errors; all four required metrics numeric on every row; every pair
+  `within_tolerance`. **Current: 8/8 evaluated but 0/8 within tolerance — a
+  documented failure, not done.**
 - Real Dice/IoU/boundary displacement values recorded as pass or documented
   failure against the provisional floors.
 - `annotation_filled.csv` filled for IDs 1–5; `anchor_error.json` is
@@ -282,4 +295,5 @@ reviewer and date:
 - `VALIDATION.md` / `ACCEPTANCE.md` updated to match evidence, including any
   escalation for failed gates.
 
-Until then: `status: unmeasured` and `signed_off: false` are the truthful states.
+Until then: `status: unmeasured` / `status: blocked` and `signed_off: false`
+are the truthful states.

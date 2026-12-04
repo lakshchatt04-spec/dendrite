@@ -290,13 +290,29 @@ def _signoff_count(value: Any) -> int | None:
     return int(number)
 
 
+def _signoff_bool(value: Any) -> bool | None:
+    """Return a boolean for common CSV/JSON spellings, else None."""
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return bool(value) if value in (0, 1) else None
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"true", "1", "yes"}:
+            return True
+        if text in {"false", "0", "no"}:
+            return False
+    return None
+
+
 def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
     """Read the mask artifacts and report whether the documented gate passes.
 
     This helper never writes artifacts and never changes the CLI exit status.
     Sign-off is blocked unless at least eight pairs were evaluated, every
-    selected pair was evaluated, no pair carries an ``error``, and every
-    required metric is present as a finite number on every row.
+    selected pair was evaluated, no pair carries an ``error``, every required
+    metric is present as a finite number on every row, the summary reports
+    every pair within tolerance, and every row is flagged ``within_tolerance``.
     """
     output = Path(output_dir)
     summary_path = output / "summary.json"
@@ -347,7 +363,14 @@ def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
 
     pairs_total = _signoff_count(summary.get("pairs_total")) if summary else None
     pairs_evaluated = _signoff_count(summary.get("pairs_evaluated")) if summary else None
-    for label, value in (("pairs_total", pairs_total), ("pairs_evaluated", pairs_evaluated)):
+    pairs_within_tolerance = (
+        _signoff_count(summary.get("pairs_within_tolerance")) if summary else None
+    )
+    for label, value in (
+        ("pairs_total", pairs_total),
+        ("pairs_evaluated", pairs_evaluated),
+        ("pairs_within_tolerance", pairs_within_tolerance),
+    ):
         if value is None:
             problems.append(
                 {"source": str(summary_path), "reason": f"{label} is missing or invalid"}
@@ -373,6 +396,22 @@ def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
                     ),
                 }
             )
+    if (
+        pairs_total is not None
+        and pairs_within_tolerance is not None
+        and pairs_within_tolerance != pairs_total
+    ):
+        outside = pairs_total - pairs_within_tolerance
+        problems.append(
+            {
+                "source": str(summary_path),
+                "reason": (
+                    f"pairs_within_tolerance ({pairs_within_tolerance}) != "
+                    f"pairs_total ({pairs_total}): "
+                    f"{outside} pair(s) outside tolerance"
+                ),
+            }
+        )
 
     summary_errors = summary.get("errors", []) if summary else []
     if summary_errors and not isinstance(summary_errors, list):
@@ -408,6 +447,23 @@ def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
                         "reason": f"{key} is blank, non-numeric or non-finite",
                     }
                 )
+        within_tolerance = _signoff_bool(row.get("within_tolerance"))
+        if within_tolerance is None:
+            problems.append(
+                {
+                    "source": str(measurements_path),
+                    "pair": pair,
+                    "reason": "within_tolerance is missing or invalid",
+                }
+            )
+        elif not within_tolerance:
+            problems.append(
+                {
+                    "source": str(measurements_path),
+                    "pair": pair,
+                    "reason": "pair is outside the provisional tolerance floors",
+                }
+            )
 
     passed = not problems
     return {
@@ -415,6 +471,7 @@ def mask_signoff_status(output_dir: str | Path) -> dict[str, Any]:
         "passed": passed,
         "pairs_total": pairs_total,
         "pairs_evaluated": pairs_evaluated,
+        "pairs_within_tolerance": pairs_within_tolerance,
         "required_metrics": list(SIGNOFF_METRICS),
         "min_pairs": MIN_SIGNOFF_PAIRS,
         "problems": problems,

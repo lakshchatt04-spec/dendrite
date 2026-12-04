@@ -191,6 +191,9 @@ def write_mask_artifacts(
     missing_metric: str | None = None,
     missing_pair: int | None = None,
     bad_value: str | None = None,
+    outside_pair: int | None = None,
+    missing_flag_pair: int | None = None,
+    summary_within: int | None = None,
 ) -> None:
     output.mkdir(parents=True, exist_ok=True)
     fieldnames = [
@@ -200,6 +203,7 @@ def write_mask_artifacts(
         "boundary_mean_px",
         "area_fraction_relative_error",
         "error",
+        "within_tolerance",
     ]
     rows: list[dict[str, str]] = []
     summary_errors: list[dict[str, str]] = []
@@ -212,10 +216,16 @@ def write_mask_artifacts(
             "boundary_mean_px": "0.5",
             "area_fraction_relative_error": "0.02",
             "error": "",
+            "within_tolerance": "true",
         }
         if error_pair is not None and index == error_pair:
             row["error"] = "ValueError: bad mask"
+            row["within_tolerance"] = "false"
             summary_errors.append({"pair": pair, "error": row["error"]})
+        if outside_pair is not None and index == outside_pair:
+            row["within_tolerance"] = "false"
+        if missing_flag_pair is not None and index == missing_flag_pair:
+            row["within_tolerance"] = ""
         if missing_pair is not None and index == missing_pair:
             assert missing_metric is not None
             row[missing_metric] = "" if bad_value is None else bad_value
@@ -227,9 +237,11 @@ def write_mask_artifacts(
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
+    within = sum(1 for row in rows if row["within_tolerance"] == "true")
     summary = {
         "pairs_total": pairs_total,
         "pairs_evaluated": pairs_total if pairs_evaluated is None else pairs_evaluated,
+        "pairs_within_tolerance": within if summary_within is None else summary_within,
         "errors": summary_errors,
     }
     (output / "summary.json").write_text(
@@ -251,9 +263,80 @@ class MaskSignoffStatusTests(unittest.TestCase):
             self.assertEqual(status["status"], "signed_off")
             self.assertEqual(status["pairs_total"], 8)
             self.assertEqual(status["pairs_evaluated"], 8)
+            self.assertEqual(status["pairs_within_tolerance"], 8)
             self.assertEqual(status["problems"], [])
             self.assertEqual((output / "summary.json").read_bytes(), summary_bytes)
             self.assertEqual((output / "measurements.csv").read_bytes(), csv_bytes)
+
+    def test_out_of_tolerance_pair_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_mask_artifacts(output, outside_pair=2)
+            status = mask_evaluator.mask_signoff_status(output)
+            self.assertFalse(status["passed"])
+            self.assertEqual(status["status"], "blocked")
+            self.assertEqual(status["pairs_within_tolerance"], 7)
+            self.assertTrue(
+                any(
+                    problem.get("pair") == "s002"
+                    and "outside the provisional tolerance" in problem["reason"]
+                    for problem in status["problems"]
+                ),
+                status,
+            )
+            self.assertTrue(
+                any(
+                    "pairs_within_tolerance (7) != pairs_total (8)" in problem["reason"]
+                    for problem in status["problems"]
+                ),
+                status,
+            )
+
+    def test_row_outside_tolerance_blocks_even_when_summary_claims_all_pass(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_mask_artifacts(output, outside_pair=4, summary_within=8)
+            status = mask_evaluator.mask_signoff_status(output)
+            self.assertFalse(status["passed"])
+            self.assertTrue(
+                any(
+                    problem.get("pair") == "s004"
+                    and "outside the provisional tolerance" in problem["reason"]
+                    for problem in status["problems"]
+                ),
+                status,
+            )
+
+    def test_tolerance_summary_mismatch_blocks_even_when_rows_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_mask_artifacts(output, summary_within=7)
+            status = mask_evaluator.mask_signoff_status(output)
+            self.assertFalse(status["passed"])
+            self.assertTrue(
+                any(
+                    "pairs_within_tolerance (7) != pairs_total (8)" in problem["reason"]
+                    for problem in status["problems"]
+                ),
+                status,
+            )
+
+    def test_missing_tolerance_flag_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_mask_artifacts(output, missing_flag_pair=1)
+            status = mask_evaluator.mask_signoff_status(output)
+            self.assertFalse(status["passed"])
+            self.assertTrue(
+                any(
+                    problem.get("pair") == "s001"
+                    and "within_tolerance is missing" in problem["reason"]
+                    for problem in status["problems"]
+                ),
+                status,
+            )
 
     def test_one_error_row_blocks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

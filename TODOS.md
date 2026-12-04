@@ -8,9 +8,9 @@ must be resolved before the acceptance table can be signed off; items marked
 ## External sign-off blockers (blocking)
 
 - [ ] Name a domain-qualified reviewer. Owner: TBD; date: TBD. Escalate after one bounded acquisition/retry attempt.
-- [ ] Acquire MDF/XCT `HandSeg` slice/mask pairs and fill `validation/review/annotation_filled.csv` with expert point counts. Owner: TBD; date: TBD.
+- [ ] MDF/XCT `HandSeg` slice/mask pairs were acquired on 2026-12-04 (8 pairs under the gitignored `data/mdf_xct/`), but the measured result is a **documented failure**: 0/8 pairs within tolerance (median Dice 0.100, IoU 0.053, boundary 242.25 px, area-fraction relative error 17.91, i.e. 1791%). Still blocking. Fill `validation/review/annotation_filled.csv` with expert point counts. Owner: TBD; date: TBD.
 - [ ] Acquire optical-modality masks; XCT overlap does not prove optical overlap. Owner: TBD; date: TBD.
-- [ ] Measure real-mask Dice/IoU/boundary displacement and Al–Cu point-count area-fraction error. Record pass or documented failure; never assume a pass. Owner: TBD; date: TBD.
+- [ ] Real-mask Dice/IoU/boundary displacement was measured on 2026-12-04 for the 8 XCT pairs and failed; record the documented failure with a named reviewer and date. Al–Cu point-count area-fraction error remains unmeasured. Never assume a pass. Owner: TBD; date: TBD.
 - [ ] Record Gaussian-background and extreme-min-feature-size per-image justifications (image ID, variant, measured delta, reviewer note) in `validation/anchor_expansion/FINDINGS.md` where instability remains. Owner: TBD; date: TBD.
 
 ## Conditional follow-up (not approved for v1)

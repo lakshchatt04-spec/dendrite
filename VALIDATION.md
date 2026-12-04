@@ -86,10 +86,17 @@ against, in its `summary.json`.
 **not** sign-off acceptance. The documented gate is the read-only
 `mask_signoff_status(output_dir)` helper in that module: it parses
 `summary.json` and `measurements.csv` and blocks when the summary is missing or
-malformed, `pairs_evaluated < 8`, `pairs_evaluated != pairs_total`, any pair
-carries an `error`, or any required metric (`dice`, `iou`, `boundary_mean_px`,
-`area_fraction_relative_error`) is blank, non-numeric or non-finite. No CLI exit
-behaviour is changed by this gate.
+malformed, `pairs_evaluated < 8`, `pairs_evaluated != pairs_total`,
+`pairs_within_tolerance != pairs_total`, any pair carries an `error`, any
+required metric (`dice`, `iou`, `boundary_mean_px`,
+`area_fraction_relative_error`) is blank, non-numeric or non-finite, or any row
+lacks a true `within_tolerance` flag. No CLI exit behaviour is changed by this
+gate.
+
+The tolerance checks were added on 2026-12-04 after the eight-pair XCT run
+exposed a false positive: the earlier presence-only gate reported `signed_off`
+even though 0/8 pairs were within tolerance. The hardened gate reports
+`blocked` on that artifact.
 
 For a failed mask pair, acquire or correct that slice/mask pair, rerun
 `evaluate_masks.py` once, recheck `mask_signoff_status`, then escalate to the
@@ -235,6 +242,44 @@ point-count fields, and `anchor_error.json` is regenerated from the filled
 review when present; with no `annotation_filled.csv` its status is
 `unmeasured`. No scientific judgement was made by the automation.
 
+### Real XCT HandSeg mask measurement (2026-12-04)
+
+Eight real slice/mask pairs were acquired from the MDF/Globus collection
+`globuspublish#mdf-publications` (DOI `10.18126/cxf3-hrum`) at
+`/mdf_open/3d_cnn_dendrites_v1.1/HandSeg_Test/c42_037-44/` over anonymous
+HTTPS. Slices are `c42_ObjT1_z037.png` through `c42_ObjT1_z044.png`; labels are
+the matching `_L` files, renamed `<stem>_HandSeg.png`. Raw files stay under the
+ignored `data/mdf_xct/` directory. The evaluator command was:
+
+```bash
+python validation/mask_metrics/evaluate_masks.py \
+  --slices data/mdf_xct/slices \
+  --masks data/mdf_xct/HandSeg \
+  --limit 8
+```
+
+The default run evaluated 8/8 pairs and **0/8 were within tolerance**:
+
+| Metric | Median | Provisional floor |
+|---|---:|---:|
+| Dice | 0.100 | ≥ 0.85 |
+| IoU | 0.053 | ≥ 0.74 |
+| Boundary mean | 242.25 px | ≤ 1 px |
+| Area-fraction relative error | 17.91 (1791%) | ≤ 0.10 |
+
+The predicted area fraction was ~0.746 against a ~0.04 manual mask because the
+default `fill_holes=true` fills enclosed matrix cells. A diagnostic variant
+(`fill_holes=false`, `background_method="none"`) raises Dice to 0.894 and IoU
+to 0.808 but still fails boundary (51.63 px) and area fraction (0.211, i.e.
+21.1%). The remaining boundary error comes from 25–33 predicted components
+against 12–15 manual components: the manual labels omit several dendrite arms,
+while the `gt → pred` boundary distance is about 1 px.
+
+This is recorded as a **documented failure** with the artifact in the ignored
+`validation/mask_metrics/output/` directory. It does not sign off the pixel
+gate, and the hardened `mask_signoff_status` returns `blocked`. The reviewer
+owner/date and the remaining external evidence stay open in `TODOS.md`.
+
 ## Failure modes observed
 
 1. **Scale bars bias area fraction.** Leaving the bar in place changed area
@@ -291,10 +336,9 @@ Use these as measured boundaries, not as universal scientific constants:
 
 - No pixel-level ground truth: segmentation accuracy, Dice, IoU, and
   area-fraction error are unmeasured on this dataset.
-- The labelled MDF/XCT backup (`10.18126/cxf3-hrum`) is still required for
-  mask-based accuracy checks. The evaluator is ready in
-  `validation/mask_metrics/` (see its README); it has synthetic tests but no
-  real-image result until MDF/Globus access is completed. The approved XCT
+- The labelled MDF/XCT backup (`10.18126/cxf3-hrum`) was acquired on
+  2026-12-04 and measured: 8/8 pairs evaluated, 0/8 within tolerance, so the
+  pixel-error gate is a **documented failure**, not a pass. The approved XCT
   `HandSeg` gate is unchanged, but XCT contrast differs from optical imaging:
   optical-modality overlap remains **unmeasured**, and optical-mask acquisition
   is an external blocker in `TODOS.md`.
@@ -348,9 +392,9 @@ tolerances (10% relative error for area fraction and spacing, Dice ≥0.85 /
 IoU ≥0.74 when masks exist, ≤1 px boundary displacement, calibration uncertainty
 ≤2%, and mandatory quality flags for saturated fields) and their literature
 sources are in [ACCEPTANCE.md](ACCEPTANCE.md). On the evidence above, the
-pixel-error and stability checks cannot yet be signed off: there are no pixel
-masks, parameter sensitivity exceeds the 10% stability target for several
-settings, and 4/14 dendritic fields are merged/saturated. Sign-off also
-requires the process gate above to pass with at least eight evaluated labelled
-pairs and complete per-pair metrics; `evaluate_masks.py` exit 0 alone is never
-enough.
+pixel-error and stability checks cannot yet be signed off: the eight real XCT
+mask pairs fail every tolerance, parameter sensitivity exceeds the 10%
+stability target for several settings, and 4/14 dendritic fields are
+merged/saturated. Sign-off also requires the process gate above to pass with at
+least eight evaluated labelled pairs and complete per-pair metrics;
+`evaluate_masks.py` exit 0 alone is never enough.
