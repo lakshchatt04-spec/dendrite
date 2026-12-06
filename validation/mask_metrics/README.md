@@ -101,6 +101,11 @@ contains 25–33, because the manual labels omit several dendrite arms. The
 comes from predicted arms that have no manual counterpart. These are diagnostic
 settings only; they do not change the validated preset or the sign-off result.
 
+The full breakdown — including the unbounded `fill_holes` geometry (one
+~346,000-pixel "hole", 48.6% of the frame) and the ~20 detached predicted
+components per slice — is in [XCT_DIAGNOSIS.md](XCT_DIAGNOSIS.md). It is a draft
+diagnosis; no settings were changed.
+
 ## Outputs
 
 - `measurements.csv` — one row per pair: mask sizes, pixel counts, area
