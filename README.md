@@ -2,7 +2,7 @@
 
 A local-first web app for measuring dendrite structures in alloy microscopy images.
 
-**Status:** the local web app is implemented and tested end to end with synthetic tests. The API follows [API.md](API.md) v1, including calibration inputs, quality gates, and opt-in per-image neighbourhood uncertainty. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still blocked on the labelled MDF/XCT set and a named domain reviewer.
+**Status:** the local web app is implemented and tested end to end with synthetic tests. The API follows [API.md](API.md) v1, including calibration inputs, quality gates, and opt-in per-image neighbourhood uncertainty. Real-image validation now covers 89 images / 479 analyses; see [VALIDATION.md](VALIDATION.md) for results and limits, and [ACCEPTANCE.md](ACCEPTANCE.md) for the measurement-only scope decision, Al–Cu anchor, and provisional error tolerances. Pixel-mask sign-off is still **blocked**: eight real MDF/XCT pairs measure 0/8 within tolerance even after an XCT-specific preset fix, and a named domain reviewer is still outstanding. See [Pixel-mask validation](#pixel-mask-validation-measured-failure) and [XCT_DIAGNOSIS.md](validation/mask_metrics/XCT_DIAGNOSIS.md).
 
 ## Purpose
 
@@ -96,6 +96,12 @@ There is no single universally best segmentation method for all microstructures;
 | `um_per_px` | `1.0` | Calibration for physical units. |
 | `voronoi_dcrit` | `0.12` | Minimum normalized Voronoi ridge length, following Tschopp et al. |
 
+Two named presets wrap these settings. `VALIDATED_PRESET` is the optical
+rolling-ball configuration exposed by `/api/defaults`. `XCT_PRESET` targets the
+darker XCT slices (`background_method="none"`, `fill_holes=true`,
+`max_fill_hole_px=100`); it is a validation diagnostic and does not change the
+optical defaults or the frozen default path.
+
 ### Measurement outputs
 
 Measurements are reported in separate, clearly named groups.
@@ -188,6 +194,43 @@ Why this one: it is small, openly licensed, realistic, 2D, alloy-specific, and s
 
 This dataset is the backup for Dice/IoU and area-fraction validation once a small representative slice/mask pair set has been extracted. The full 3D volumes are not needed for v1.
 
+### Pixel-mask validation (measured failure)
+
+Eight real XCT `HandSeg` test pairs (`c42_ObjT1_z037`–`z044`) were evaluated with
+[`validation/mask_metrics/evaluate_masks.py`](validation/mask_metrics/README.md).
+The result is a **documented failure, not a pass**: **0/8 pairs are within
+tolerance**, so `mask_signoff_status` reports `blocked`.
+
+Diagnosis and fix status:
+
+1. **The default optical preset is wrong for XCT.** Unbounded `fill_holes`
+   filled the enclosed matrix cell — one ~346,000-pixel hole, 48.6% of the
+   frame — and `rolling_ball` inflated the area ~5.3×. The default run gave
+   median Dice 0.100, IoU 0.053, boundary 242.25 px and area error 17.91
+   (1791%).
+2. **What was fixed.** A size-capped `max_fill_hole_px` setting (default `0` =
+   unbounded, so the frozen default path is bit-identical) and an `XCT_PRESET`
+   (`background_method="none"`, `fill_holes=true`, `max_fill_hole_px=100`) were
+   added. `evaluate_masks.py --preset xct` selects it; optical defaults are
+   unchanged.
+3. **Measured after the fix.** Median Dice 0.894, IoU 0.808, boundary 51.71 px
+   and area error 0.212 — still **0/8 within tolerance**. Every annotated
+   boundary pixel is matched to ~1 px, but ~20 predicted structures per slice
+   have no manual counterpart, which drives the symmetric boundary and area
+   terms.
+4. **Why more labels will not fix it.** The `HandSeg_Train` labels use the same
+   convention: six sampled training pairs show the same ~24 detached predicted
+   components and the same ~1 px `pred → gt` / ~82 px `gt → pred` split. This is
+   the dataset's labelling convention, not a test-split artifact.
+5. **What remains.** A named domain reviewer must judge whether the detached
+   structures are real dendrites the labels omit, or whether a segmenter trained
+   to reproduce the dataset convention is required. The symmetric Dice/IoU/
+   boundary/area gates were deliberately kept unchanged rather than redefined
+   on the annotated support.
+
+Full numbers, decisions and reproduction commands are in
+[`XCT_DIAGNOSIS.md`](validation/mask_metrics/XCT_DIAGNOSIS.md).
+
 ### Considered but not selected
 
 - [Implementation of deep learning-based segmentation for quantitative microstructure analysis and 3D reconstruction in aluminum alloys](https://doi.org/10.5281/zenodo.18740450) (CC BY 4.0): directly relevant Al–Fe–Si/Al–Cu LOM and CT figures plus synthetic training data, but the two downloads total about 36.6 GB. Keep as a future deep-learning/phase-2 dataset.
@@ -199,7 +242,7 @@ This dataset is the backup for Dice/IoU and area-fraction validation once a smal
 1. Continue using synthetic images for exact mask-based unit tests (IoU/Dice, branch width, spacing).
 2. Run the Mendeley dendritic images as a visual smoke set and the non-dendritic images as negative controls; record settings and overlays for manual review.
 3. Derive `um_per_px` per Mendeley image from `Metadata.docx` plus the image scale bar before reporting physical sizes.
-4. Extract a small MDF `HandSeg` slice/mask subset for quantitative IoU/Dice and area-fraction error checks.
+4. Extracted a small MDF `HandSeg` slice/mask subset for quantitative IoU/Dice and area-fraction error checks. The measured result is 0/8 within tolerance; see [Pixel-mask validation](#pixel-mask-validation-measured-failure).
 5. Report both pixel metrics and physical-unit metrics; never mix scale-bar-derived calibration with the default `1.0 um/px`.
 6. Judge the results against the provisional tolerances and quality gates in [ACCEPTANCE.md](ACCEPTANCE.md); keep classification out of scope until it has its own labelled sign-off set.
 
