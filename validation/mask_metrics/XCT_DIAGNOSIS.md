@@ -127,10 +127,13 @@ make the symmetric boundary or area gates pass.
   Measured: Dice 0.894, IoU 0.808, boundary 51.71 px, area error 0.212, 0/8
   within tolerance. This fixes the 5.3× area inflation but does not pass the
   gates.
-- **D-C — boundary/area contract for incomplete labels (open).** Either
-  (i) acquire complete labels, or (ii) define the boundary/area metric on the
-  annotated support and record the labelling convention. (ii) is a contract
-  change and must be explicit, not a quiet metric swap.
+- **D-C — boundary/area contract for incomplete labels (open; gate kept).** On
+  2026-12-06 the user chose to keep the symmetric Dice/IoU/boundary/area gates
+  unchanged and record the limitation rather than redefine the metric. Either
+  (i) acquire/commission complete labels that annotate the detached structures,
+  or (ii) use a segmenter trained to reproduce the dataset's labelling
+  convention. Redefining the metric on annotated support would be a contract
+  change and was not approved.
 
 ## What is still needed
 

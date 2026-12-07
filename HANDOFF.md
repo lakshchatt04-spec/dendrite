@@ -147,10 +147,18 @@ Recovery for a failed pair: acquire/correct pair → rerun evaluator once →
 recheck `mask_signoff_status` → escalate with named owner/date if still failing.
 Do not change the evaluator's exit-0 behavior.
 
-The remaining XCT blocker is label completeness: the manual masks contain 12–15
-components while the prediction contains 25–33, i.e. several dendrite arms are
-unlabelled. A corrected label set or a second independent source is required.
-Optical masks remain separate (§3.4).
+The remaining XCT blocker is label completeness / convention: the manual masks
+contain 12–15 components while the prediction contains 25–33; the symmetric
+boundary error is dominated by predicted arms the manual labels omit
+(`gt → pred` ~1 px). `HandSeg_Train/` was enumerated on 2026-12-06 and six
+sampled train pairs show the same convention (~24 detached components median),
+so this is not a test-split artifact and more training labels will not fix the
+gate. The user chose to keep the symmetric gate unchanged (2026-12-06); a named
+domain reviewer still needs to judge whether the detached structures are real
+dendrites the labels omit or structures the segmenter should suppress. A second
+independent/complete label source or a learned segmenter trained to the
+convention remain the only paths to a real pass. Optical masks remain separate
+(§3.4).
 
 ### 3.3 Fill expert point counts
 
