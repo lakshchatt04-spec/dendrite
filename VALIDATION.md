@@ -275,7 +275,9 @@ background subtraction plus `max_fill_hole_px=100`. It raises Dice to 0.894 and
 IoU to 0.808 but still fails boundary (51.71 px) and area fraction (0.212, i.e.
 21.2%). The remaining boundary error comes from 25–33 predicted components
 against 12–15 manual components: the manual labels omit several dendrite arms,
-while the `gt → pred` boundary distance is about 1 px.
+while the `gt → pred` boundary distance is about 1 px. The `HandSeg_Train`
+labels (checked 2026-12-06, six sampled pairs) use the same convention, so this
+is not a test-split artifact.
 
 This is recorded as a **documented failure** with the artifact in the ignored
 `validation/mask_metrics/output/` directory. It does not sign off the pixel

@@ -110,8 +110,9 @@ IoU 0.808, boundary 51.71 px and area-fraction relative error 0.212; it is still
 enclosed matrix cells open while still filling noise-scale holes.
 
 The full breakdown — including the unbounded `fill_holes` geometry (one
-~346,000-pixel "hole", 48.6% of the frame) and the ~20 detached predicted
-components per slice — is in [XCT_DIAGNOSIS.md](XCT_DIAGNOSIS.md).
+~346,000-pixel "hole", 48.6% of the frame), the ~20 detached predicted
+components per slice, and the 2026-12-06 check showing the **training labels use
+the same convention** — is in [XCT_DIAGNOSIS.md](XCT_DIAGNOSIS.md).
 
 ## Outputs
 

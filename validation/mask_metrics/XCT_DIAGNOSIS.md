@@ -72,6 +72,34 @@ network was trained to reproduce the labelling convention and suppress exactly
 these extra structures. A classical Otsu pipeline does not learn that
 convention.
 
+## Finding 3 — the training labels use the same convention
+
+`HandSeg_Train/` was enumerated through a logged-in Globus session on
+2026-12-06. It holds six folders, each with `Im/` and `L/` subfolders of 16
+slices: `c42_021-036`, `c42_045-60`, `c42_069-76`, `c62_131-146`,
+`c62_155-170`, `c62_179-186`.
+
+Six `c42` train pairs (`z021`, `z028`, `z045`, `z052`, `z069`, `z076`) were
+fetched anonymously and evaluated with the `xct` preset. Median train vs test:
+
+| Metric | Train | Test |
+|---|---:|---:|
+| Dice | 0.880 | 0.894 |
+| IoU | 0.785 | 0.808 |
+| Boundary mean | 52.75 px | 51.71 px |
+| `gt → pred` | 81.54 px | 79.80 px |
+| `pred → gt` | 1.21 px | 0.94 px |
+| GT components | 15.5 | 14.5 |
+| Predicted components | 35.5 | 32.0 |
+| Detached components (no GT overlap) | **24.0** | 20.5 |
+| Detached pixels | 3,326 | 3,689 |
+
+The training labels show the same omission pattern as the test labels: the
+prediction covers the annotated boundary to ~1 px, while ~24 detached predicted
+structures per slice have no label counterpart. This is the dataset's labelling
+convention, **not** a test-split artifact. Acquiring more training pairs will not
+make the symmetric boundary or area gates pass.
+
 ## What this implies
 
 - Fixing the preset is necessary but **not sufficient**. Even with
@@ -107,11 +135,13 @@ convention.
 ## What is still needed
 
 1. A decision direction on D-C; D-A/D-B are implemented and do not lift the
-   `blocked` gate on their own.
-2. A logged-in Globus session to enumerate `HandSeg_Train/`, or the folder
-   names, so the training labels can be checked for completeness. Anonymous
-   HTTPS can fetch known objects but cannot list the collection.
-3. A named domain reviewer to judge whether the ~20 detached structures are
+   `blocked` gate on their own. Finding 3 shows that "acquire more training
+   labels" will not change the convention, so D-C (ii) — defining the metric on
+   the annotated support and recording the convention — or a learned segmenter
+   trained to reproduce the convention are the remaining paths.
+2. ~~Enumerate `HandSeg_Train/`~~ — done 2026-12-06; the training labels use the
+   same convention (Finding 3).
+3. A named domain reviewer to judge whether the ~24 detached structures are
    real dendrites omitted by the labels.
 
 ## Reproduction
