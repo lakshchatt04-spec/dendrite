@@ -38,7 +38,7 @@ from scipy import ndimage as ndi
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from dendrite.analysis import analyze_image  # noqa: E402
+from dendrite.analysis import VALIDATED_PRESET, XCT_PRESET, analyze_image  # noqa: E402
 
 DEFAULT_SLICES = ROOT / "data" / "mdf_xct" / "slices"
 DEFAULT_MASKS = ROOT / "data" / "mdf_xct" / "HandSeg"
@@ -62,6 +62,10 @@ SIGNOFF_METRICS = (
     "area_fraction_relative_error",
 )
 MIN_SIGNOFF_PAIRS = 8
+PRESETS: dict[str, dict[str, Any]] = {
+    "validated": VALIDATED_PRESET,
+    "xct": XCT_PRESET,
+}
 
 
 def _normalise_stem(stem: str) -> str:
@@ -492,6 +496,13 @@ def main(argv: list[str] | None = None) -> int:
         '\'{"polarity": "dark"}\'',
     )
     parser.add_argument("--polarity", default="dark", choices=("bright", "dark"))
+    parser.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        help="Named analysis preset to start from: 'validated' (optical "
+        "rolling-ball) or 'xct' (no background subtraction, size-capped fill). "
+        "--settings overrides win over the preset.",
+    )
     parser.add_argument("--limit", type=int, help="Evaluate only the first N pairs")
     args = parser.parse_args(argv)
 
@@ -510,7 +521,10 @@ def main(argv: list[str] | None = None) -> int:
     overrides = json.loads(args.settings)
     if not isinstance(overrides, dict):
         parser.error("--settings must be a JSON object")
-    settings = {"polarity": args.polarity, **overrides}
+    settings = {"polarity": args.polarity}
+    if args.preset:
+        settings.update(PRESETS[args.preset])
+    settings.update(overrides)
 
     rows: list[dict[str, Any]] = []
     for name, slice_path, mask_path in pair_list:

@@ -76,7 +76,7 @@ There is no single universally best segmentation method for all microstructures;
    This is important because dendrite-specific work has shown that raw global Otsu is unreliable when low-frequency intensity variation is present ([Gawert & Bähr, 2021](https://doi.org/10.3390/ma14112827)).
 3. **Smoothing.** A small Gaussian filter suppresses speckle without erasing thin arms.
 4. **Thresholding.** Otsu’s method ([Otsu, 1979](https://doi.org/10.1109/TSMC.1979.4310076)) is applied to the corrected image, with an additive offset expressed as a fraction of the corrected intensity range. Otsu performs worse under uneven illumination and noise, which is why flattening and filtering come first ([Xing et al., 2020](https://doi.org/10.1155/2020/5047976)).
-5. **Cleanup.** Holes are filled, components smaller than `min_feature_size_px` are removed, and an optional disk erosion separates densely packed arms. Gawert & Bähr used Gaussian filtering, minimum object size, and erosion in their dendrite binarization pipeline.
+5. **Cleanup.** Holes are filled (optionally capped by `max_fill_hole_px`), components smaller than `min_feature_size_px` are removed, and an optional disk erosion separates densely packed arms. Gawert & Bähr used Gaussian filtering, minimum object size, and erosion in their dendrite binarization pipeline.
 6. **Skeletonization.** Boundaries are reduced to one-pixel centreline skeletons using Zhang–Suen thinning ([Zhang & Suen, 1984](https://doi.org/10.1145/357994.358023)).
 
 ### Exposed parameters
@@ -90,6 +90,7 @@ There is no single universally best segmentation method for all microstructures;
 | `threshold_offset` | `0.0` | Additive shift as a fraction of corrected intensity range. |
 | `min_feature_size_px` | `50` | Drops small components; 50 px follows Gawert & Bähr’s example. |
 | `fill_holes` | `true` | Fills enclosed holes in dendrite regions. |
+| `max_fill_hole_px` | `0` | Largest enclosed hole to fill, in pixels; `0` fills every hole (unbounded). A positive cap leaves larger enclosed regions (such as matrix cells surrounded by a dendrite network) open. |
 | `separation_px` | `0` | Optional erosion radius for touching arms. |
 | `connectivity` | `2` | 1 = 4-connectivity, 2 = 8-connectivity. |
 | `um_per_px` | `1.0` | Calibration for physical units. |

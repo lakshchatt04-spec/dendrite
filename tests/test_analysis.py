@@ -13,6 +13,8 @@ from dendrite.analysis import (
     DEFAULTS,
     SUPPRESSED_MORPHOLOGY_METRICS,
     VALIDATED_PRESET,
+    XCT_PRESET,
+    _fill_holes,
     analyze_image,
     derive_baseline_saturation,
     neighbourhood_stability,
@@ -52,6 +54,39 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(validate_settings(VALIDATED_PRESET)[key], value)
         self.assertNotIn("polarity", VALIDATED_PRESET)
         self.assertNotIn("um_per_px", VALIDATED_PRESET)
+
+    def test_xct_preset_is_valid_and_bounded(self) -> None:
+        self.assertEqual(XCT_PRESET["background_method"], "none")
+        self.assertTrue(XCT_PRESET["fill_holes"])
+        self.assertGreater(XCT_PRESET["max_fill_hole_px"], 0)
+        settings = validate_settings(XCT_PRESET)
+        for key, value in XCT_PRESET.items():
+            self.assertEqual(settings[key], value)
+        self.assertNotIn("polarity", XCT_PRESET)
+
+    def test_max_fill_hole_px_defaults_to_unbounded(self) -> None:
+        self.assertEqual(validate_settings()["max_fill_hole_px"], 0)
+        self.assertEqual(
+            validate_settings({"max_fill_hole_px": 250})["max_fill_hole_px"], 250
+        )
+        with self.assertRaises(ValueError):
+            validate_settings({"max_fill_hole_px": -1})
+
+    def test_capped_hole_fill_keeps_large_enclosed_regions_open(self) -> None:
+        mask = np.zeros((30, 30), dtype=bool)
+        mask[2:20, 2:20] = True
+        mask[5:10, 5:10] = False  # 25-pixel hole
+        mask[14:16, 14:16] = False  # 4-pixel hole
+
+        unbounded = _fill_holes(mask, 0)
+        self.assertTrue(unbounded[5:10, 5:10].all())
+        self.assertTrue(unbounded[14:16, 14:16].all())
+
+        capped = _fill_holes(mask, 9)
+        self.assertFalse(capped[5:10, 5:10].any())
+        self.assertTrue(capped[14:16, 14:16].all())
+        # The cap never removes existing foreground.
+        self.assertTrue(np.array_equal(capped & mask, mask))
 
     def test_clean_bright_dendrites_segment_well(self) -> None:
         image, truth = synthetic_dendrite_image(

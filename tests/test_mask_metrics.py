@@ -177,6 +177,46 @@ class MaskMetricTests(unittest.TestCase):
             self.assertEqual(summary["settings"]["polarity"], "dark")
             self.assertIn("dice", summary["median"])
 
+    def test_main_preset_applies_before_settings_overrides(self) -> None:
+        image, mask = synthetic_dendrite_image(
+            shape=(64, 64), seed=5, spacing=16, width=4
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            slices = root / "slices"
+            masks = root / "masks"
+            output = root / "output"
+            slices.mkdir()
+            masks.mkdir()
+            Image.fromarray(np.round(image * 255).astype(np.uint8)).save(
+                slices / "slice_01.png"
+            )
+            Image.fromarray(mask.astype(np.uint8) * 255).save(
+                masks / "slice_01_HandSeg.png"
+            )
+            self.assertEqual(
+                evaluate_masks.main(
+                    [
+                        "--slices",
+                        str(slices),
+                        "--masks",
+                        str(masks),
+                        "--output",
+                        str(output),
+                        "--preset",
+                        "xct",
+                        "--settings",
+                        '{"min_feature_size_px": 7}',
+                    ]
+                ),
+                0,
+            )
+            summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["settings"]["background_method"], "none")
+            self.assertEqual(summary["settings"]["max_fill_hole_px"], 100)
+            self.assertEqual(summary["settings"]["min_feature_size_px"], 7)
+            self.assertEqual(summary["settings"]["polarity"], "dark")
+
 
 if __name__ == "__main__":
     unittest.main()

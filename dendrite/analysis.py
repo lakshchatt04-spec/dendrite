@@ -23,6 +23,7 @@ MAX_SMOOTHING_SIGMA_PX = 64
 MAX_SEPARATION_PX = 64
 MAX_GAP_PEAK_RADIUS_PX = 64
 MAX_MIN_FEATURE_SIZE_PX = MAX_IMAGE_PIXELS
+MAX_FILL_HOLE_PX = MAX_IMAGE_PIXELS
 MAX_UM_PER_PX = 1_000_000.0
 MAX_SCALE_BAR_PX = 1_000_000.0
 
@@ -90,6 +91,10 @@ DEFAULTS: dict[str, Any] = {
     "threshold_offset": 0.0,
     "min_feature_size_px": 50,
     "fill_holes": True,
+    # 0 keeps the historical unbounded fill. A positive value only fills
+    # enclosed holes at most that many pixels, so large matrix cells enclosed
+    # by a dendrite network stay open.
+    "max_fill_hole_px": 0,
     "separation_px": 0,
     "connectivity": 2,
     "um_per_px": 1.0,
@@ -109,6 +114,28 @@ VALIDATED_PRESET: dict[str, Any] = {
     "smoothing_sigma_px": 1.0,
     "threshold_offset": 0.0,
     "fill_holes": True,
+    "max_fill_hole_px": 0,
+    "separation_px": 0,
+    "connectivity": 2,
+    "min_feature_size_px": 50,
+    "voronoi_dcrit": 0.12,
+    "gap_peak_radius_px": 3,
+}
+
+# XCT slices from the MDF dendrite dataset have their own contrast. The
+# validated rolling-ball path zero-inflates them (area ~5x the manual labels)
+# and unbounded hole filling captures enclosed matrix cells (one ~346k-pixel
+# hole, ~48% of the frame). This preset skips background subtraction and caps
+# hole filling at noise scale so those matrix cells stay open. The cap is
+# deliberately small: on the eight labelled XCT pairs, filling holes larger
+# than ~100 px reduced Dice/IoU against the manual masks.
+XCT_PRESET: dict[str, Any] = {
+    "background_method": "none",
+    "background_radius_px": 30.0,
+    "smoothing_sigma_px": 1.0,
+    "threshold_offset": 0.0,
+    "fill_holes": True,
+    "max_fill_hole_px": 100,
     "separation_px": 0,
     "connectivity": 2,
     "min_feature_size_px": 50,
@@ -540,6 +567,29 @@ def _remove_small_objects(
     return keep[labels]
 
 
+def _fill_holes(mask: np.ndarray, max_hole_px: int = 0) -> np.ndarray:
+    """Fill enclosed holes, optionally capped by hole area.
+
+    ``max_hole_px == 0`` returns ``binary_fill_holes`` unchanged, preserving the
+    historical unbounded behaviour. A positive cap fills only holes whose area
+    is at most ``max_hole_px``; larger enclosed regions (for example matrix
+    cells enclosed by a dendrite network) are left open.
+    """
+    filled = ndi.binary_fill_holes(mask)
+    if max_hole_px <= 0:
+        return filled
+    holes = filled & ~mask
+    if not holes.any():
+        return mask
+    labels, count = ndi.label(holes)
+    if count == 0:
+        return mask
+    sizes = np.bincount(labels.ravel())
+    keep = sizes <= int(max_hole_px)
+    keep[0] = False
+    return mask | keep[labels]
+
+
 def _neighbor_values(padded: np.ndarray) -> list[np.ndarray]:
     """Return neighbors P2..P9 for a one-pixel-padded image."""
     return [
@@ -817,6 +867,12 @@ def _validate_settings(overrides: dict[str, Any] | None) -> dict[str, Any]:
         0,
         MAX_MIN_FEATURE_SIZE_PX,
     )
+    settings["max_fill_hole_px"] = _bounded_int(
+        settings["max_fill_hole_px"],
+        "max_fill_hole_px",
+        0,
+        MAX_FILL_HOLE_PX,
+    )
     settings["separation_px"] = _bounded_int(
         settings["separation_px"], "separation_px", 0, MAX_SEPARATION_PX
     )
@@ -895,7 +951,7 @@ def analyze_image(
     mask = smoothed >= applied
 
     if settings["fill_holes"]:
-        mask = ndi.binary_fill_holes(mask)
+        mask = _fill_holes(mask, int(settings["max_fill_hole_px"]))
 
     structure = ndi.generate_binary_structure(2, int(settings["connectivity"]))
     mask = _remove_small_objects(mask, int(settings["min_feature_size_px"]), structure)

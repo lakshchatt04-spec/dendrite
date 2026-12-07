@@ -64,8 +64,11 @@ Useful flags:
 
 - `--polarity dark` (default) — the published XCT examples show darker
   dendrites; set `bright` if the extracted slices have inverted contrast.
+- `--preset {validated,xct}` — start from a named preset. `xct` uses
+  `background_method="none"` and a capped `max_fill_hole_px=100`; the
+  `validated` preset is the optical rolling-ball configuration.
 - `--settings '{"background_method": "rolling_ball", "min_feature_size_px": 50}'`
-  — overrides for `analyze_image`; these win over `--polarity`.
+  — overrides for `analyze_image`; these win over the preset and `--polarity`.
 - `--limit N` — smoke run on the first N sorted pairs.
 - `--output DIR` — where to write the generated files.
 
@@ -98,13 +101,17 @@ area-fraction gates:
 In that variant the manual masks contain 12–15 components while the prediction
 contains 25–33, because the manual labels omit several dendrite arms. The
 `gt → pred` boundary distance is ~1 px, so most of the 51.63 px symmetric mean
-comes from predicted arms that have no manual counterpart. These are diagnostic
-settings only; they do not change the validated preset or the sign-off result.
+comes from predicted arms that have no manual counterpart.
+
+The `xct` preset formalises this variant (`background_method="none"`,
+`fill_holes=true`, `max_fill_hole_px=100`). Its measured medians are Dice 0.894,
+IoU 0.808, boundary 51.71 px and area-fraction relative error 0.212; it is still
+0/8 within tolerance and sign-off stays **blocked**. Capping the fill keeps the
+enclosed matrix cells open while still filling noise-scale holes.
 
 The full breakdown — including the unbounded `fill_holes` geometry (one
 ~346,000-pixel "hole", 48.6% of the frame) and the ~20 detached predicted
-components per slice — is in [XCT_DIAGNOSIS.md](XCT_DIAGNOSIS.md). It is a draft
-diagnosis; no settings were changed.
+components per slice — is in [XCT_DIAGNOSIS.md](XCT_DIAGNOSIS.md).
 
 ## Outputs
 

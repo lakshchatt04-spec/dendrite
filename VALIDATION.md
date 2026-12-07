@@ -268,17 +268,20 @@ The default run evaluated 8/8 pairs and **0/8 were within tolerance**:
 | Area-fraction relative error | 17.91 (1791%) | ≤ 0.10 |
 
 The predicted area fraction was ~0.746 against a ~0.04 manual mask because the
-default `fill_holes=true` fills enclosed matrix cells. A diagnostic variant
-(`fill_holes=false`, `background_method="none"`) raises Dice to 0.894 and IoU
-to 0.808 but still fails boundary (51.63 px) and area fraction (0.211, i.e.
-21.1%). The remaining boundary error comes from 25–33 predicted components
+default `fill_holes=true` fills enclosed matrix cells. A size-capped
+`max_fill_hole_px` setting (default `0` = unbounded, so the frozen default path
+is unchanged) and an `xct` preset now formalise the diagnostic variant: no
+background subtraction plus `max_fill_hole_px=100`. It raises Dice to 0.894 and
+IoU to 0.808 but still fails boundary (51.71 px) and area fraction (0.212, i.e.
+21.2%). The remaining boundary error comes from 25–33 predicted components
 against 12–15 manual components: the manual labels omit several dendrite arms,
 while the `gt → pred` boundary distance is about 1 px.
 
 This is recorded as a **documented failure** with the artifact in the ignored
 `validation/mask_metrics/output/` directory. It does not sign off the pixel
-gate, and the hardened `mask_signoff_status` returns `blocked`. The reviewer
-owner/date and the remaining external evidence stay open in `TODOS.md`.
+gate, and the hardened `mask_signoff_status` returns `blocked` for both the
+default and `xct` preset runs. The reviewer owner/date and the remaining
+external evidence stay open in `TODOS.md`.
 
 ## Failure modes observed
 

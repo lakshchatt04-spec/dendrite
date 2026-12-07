@@ -131,10 +131,10 @@ data/mdf_xct/HandSeg/      c42_ObjT1_z037_HandSeg.png … z044_HandSeg.png
 
 The default evaluator run produced `8/8` evaluated and `0/8` within tolerance
 (median Dice 0.100, IoU 0.053, boundary 242.25 px, area-fraction relative error
-17.91). The diagnostic `fill_holes=false, background_method="none"` variant
-reaches Dice 0.894 / IoU 0.808 but still fails boundary (51.63 px) and area
-fraction (0.211). Full detail is in `VALIDATION.md` and
-`validation/mask_metrics/README.md`.
+17.91). An `xct` preset (`background_method="none"`, `max_fill_hole_px=100`)
+reaches Dice 0.894 / IoU 0.808 but still fails boundary (51.71 px) and area
+fraction (0.212); it is still 0/8 within tolerance. Full detail is in
+`VALIDATION.md` and `validation/mask_metrics/README.md`.
 
 The gate was checked read-only and now returns `blocked`. This is a documented
 failure, not a pass:

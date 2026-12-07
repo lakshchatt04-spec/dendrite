@@ -1,8 +1,10 @@
-# XCT sign-off diagnosis (draft — not approved, no code changed)
+# XCT sign-off diagnosis
 
 Date: 2026-12-06
-Status: **draft for review**. This document records measurements only. No
-segmentation or measurement math was changed, and sign-off remains `blocked`.
+Status: **diagnosis plus implemented preset fix**. The `fill_holes` default is
+unchanged, so the frozen default path is bit-identical. A size-capped
+`max_fill_hole_px` setting and an `xct` preset were added; sign-off remains
+`blocked` because the measured run is still 0/8 within tolerance.
 
 Related: [`README.md`](README.md), [`../../VALIDATION.md`](../../VALIDATION.md),
 [`../../TODOS.md`](../../TODOS.md), [`../../ACCEPTANCE.md`](../../ACCEPTANCE.md).
@@ -84,24 +86,28 @@ convention.
   roughly 10%, i.e. near the floor. That is an observation, not a proposed
   exclusion: silently dropping them would be manufacturing a pass.
 
-## Proposed decisions (need approval; nothing applied)
+## Decisions
 
-- **D-A — size-capped hole filling.** Replace unbounded `binary_fill_holes`
-  with hole filling capped by area (e.g. keep holes ≤ `min_feature_size_px` or a
-  new bounded `max_fill_hole_px`), or disable `fill_holes` for XCT. Evidence:
-  one 346k-pixel "hole" is 47.7% of the frame. This changes segmentation output,
-  so it needs an explicit decision; it is not a quality-flag-only edit.
-- **D-B — XCT background handling.** Either document an XCT preset
-  (`background_method="none"` or a tuned radius) as a preset, or make the
-  rolling-ball path robust to zero-inflation. Evidence: 5.3× area inflation.
-- **D-C — boundary/area contract for incomplete labels.** Either (i) acquire
-  complete labels, or (ii) define the boundary/area metric on the annotated
-  support and record the labelling convention. (ii) is a contract change and
-  must be explicit, not a quiet metric swap.
+- **D-A — size-capped hole filling (applied).** Added `max_fill_hole_px`
+  (default `0` = unbounded, preserving the frozen default). A positive cap only
+  fills holes at most that many pixels, so the 346k-pixel matrix cell
+  (47.7% of the frame) stays open. `fill_holes` and the optical defaults are
+  unchanged.
+- **D-B — XCT background handling (applied as a preset).** Added `XCT_PRESET`
+  with `background_method="none"` and `max_fill_hole_px=100`. The default
+  rolling-ball path is untouched; `evaluate_masks.py --preset xct` selects it.
+  Measured: Dice 0.894, IoU 0.808, boundary 51.71 px, area error 0.212, 0/8
+  within tolerance. This fixes the 5.3× area inflation but does not pass the
+  gates.
+- **D-C — boundary/area contract for incomplete labels (open).** Either
+  (i) acquire complete labels, or (ii) define the boundary/area metric on the
+  annotated support and record the labelling convention. (ii) is a contract
+  change and must be explicit, not a quiet metric swap.
 
 ## What is still needed
 
-1. Approval for D-A/D-B (and a decision direction on D-C).
+1. A decision direction on D-C; D-A/D-B are implemented and do not lift the
+   `blocked` gate on their own.
 2. A logged-in Globus session to enumerate `HandSeg_Train/`, or the folder
    names, so the training labels can be checked for completeness. Anonymous
    HTTPS can fetch known objects but cannot list the collection.
@@ -115,11 +121,19 @@ python validation/mask_metrics/evaluate_masks.py \
   --slices data/mdf_xct/slices --masks data/mdf_xct/HandSeg --limit 8
 ```
 
-Diagnostic variants (not sign-off runs):
+XCT preset run (still a diagnostic — 0/8 within tolerance):
 
 ```bash
 python validation/mask_metrics/evaluate_masks.py \
   --slices data/mdf_xct/slices --masks data/mdf_xct/HandSeg --limit 8 \
-  --settings '{"polarity": "dark", "fill_holes": false, "background_method": "none"}' \
+  --preset xct --output /tmp/xct_preset
+```
+
+Equivalent explicit settings:
+
+```bash
+python validation/mask_metrics/evaluate_masks.py \
+  --slices data/mdf_xct/slices --masks data/mdf_xct/HandSeg --limit 8 \
+  --settings '{"polarity": "dark", "fill_holes": true, "max_fill_hole_px": 100, "background_method": "none"}' \
   --output /tmp/xct_diagnostic
 ```
