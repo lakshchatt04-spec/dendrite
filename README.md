@@ -201,6 +201,16 @@ Eight real XCT `HandSeg` test pairs (`c42_ObjT1_z037`–`z044`) were evaluated w
 The result is a **documented failure, not a pass**: **0/8 pairs are within
 tolerance**, so `mask_signoff_status` reports `blocked`.
 
+Evidence record (pass or documented failure, with owner and date):
+
+| Evidence | Date | Result | Owner |
+|---|---|---|---|
+| Default optical preset, 8 XCT `HandSeg` test pairs | 2026-12-04 | **Documented failure** — 0/8 within tolerance (Dice 0.100, IoU 0.053, boundary 242.25 px, area error 17.91) | TBD |
+| `xct` preset (`background_method="none"`, `max_fill_hole_px=100`) | 2026-12-06 | **Documented failure** — 0/8 within tolerance (Dice 0.894, IoU 0.808, boundary 51.71 px, area error 0.212) | TBD |
+| `HandSeg_Train` convention check, 6 sampled pairs | 2026-12-06 | Same omission convention as the test labels; more training labels will not lift the symmetric gate | TBD |
+
+Sign-off gate: **blocked**. No threshold was relaxed and no pass is claimed.
+
 Diagnosis and fix status:
 
 1. **The default optical preset is wrong for XCT.** Unbounded `fill_holes`
